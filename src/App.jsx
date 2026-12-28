@@ -316,14 +316,12 @@ const FlightTracker = () => {
     });
 
     return () => unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Save flights to Firestore whenever they change (signed-in users only).
   useEffect(() => {
     if (authLoading || !authUser) return;
     flushFlights(authUser.uid);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flights, authUser, authLoading]);
 
 

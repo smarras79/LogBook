@@ -398,6 +398,7 @@ The site owner therefore never has access to anyone's email. Never commit Google
 
 ```bash
 npm test        # parser, Gmail import and airport-table unit tests (Vitest)
+npm run lint    # ESLint: undefined names, unused imports, React hook mistakes
 ```
 
 Security rules (needs Java 21+; `npm i --no-save firebase-tools@13 @firebase/rules-unit-testing`):

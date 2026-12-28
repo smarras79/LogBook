@@ -61,7 +61,7 @@ export const htmlToText = (html) =>
       .replace(/<[^>]+>/g, ' ')
   )
     // zero-width and bidi control characters used as preheader padding
-    .replace(/[\u200b-\u200f\u2060\ufeff\u034f\u00ad]/g, '')
+    .replace(/[\u200b-\u200f\u2060\ufeff\u00ad]|\u034f/g, '')
     .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -105,7 +105,7 @@ export const extractEmailTexts = (payload) => {
   return {
     htmlText: htmlToText(html.join('\n')),
     plainText: plain.join('\n')
-      .replace(/[\u200b-\u200f\u2060\ufeff\u034f\u00ad]/g, '')
+      .replace(/[\u200b-\u200f\u2060\ufeff\u00ad]|\u034f/g, '')
       .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim(),
