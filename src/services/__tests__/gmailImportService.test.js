@@ -8,7 +8,7 @@ const json = (status, body) => ({ ok: status >= 200 && status < 300, status, jso
 // A tiny fake Gmail: `messages` is the mailbox; `listFor(q)` decides which ids a query returns.
 const fakeGmail = ({ messages, listFor = () => Object.keys(messages), fail = {} }) => {
   const calls = { list: [], metadata: [], full: [] };
-  const fetchImpl = jest.fn(async (url, opts) => {
+  const fetchImpl = vi.fn(async (url, opts) => {
     expect(opts.headers.Authorization).toBe('Bearer TOKEN');
     const u = new URL(url);
     expect(u.origin + u.pathname.split('/messages')[0]).toBe('https://gmail.googleapis.com/gmail/v1/users/me');

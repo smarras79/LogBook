@@ -15,7 +15,7 @@ i18n
     },
     backend: {
       // served under the site's sub-path on GitHub Pages; the files are named common.json
-      loadPath: `${process.env.PUBLIC_URL}/locales/{{lng}}/{{ns}}.json`,
+      loadPath: `${import.meta.env.BASE_URL}locales/{{lng}}/{{ns}}.json`,
     },
     ns: ['common'],
     defaultNS: 'common',

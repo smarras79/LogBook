@@ -397,7 +397,7 @@ The site owner therefore never has access to anyone's email. Never commit Google
 ## 🧪 Tests
 
 ```bash
-npm test -- --watchAll=false        # parser, Gmail import and airport-table unit tests
+npm test        # parser, Gmail import and airport-table unit tests (Vitest)
 ```
 
 Security rules (needs Java 21+; `npm i --no-save firebase-tools@13 @firebase/rules-unit-testing`):

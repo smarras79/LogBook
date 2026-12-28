@@ -1,7 +1,7 @@
 // End-to-end check of the whole Gmail import path in a real browser, with a
 // fake Google sign-in and a fake Gmail mailbox (no real account is touched).
 //
-//   REACT_APP_USE_EMULATORS=1 BUILD_PATH=/tmp/logbook-e2e/LogBook npx react-scripts build
+//   VITE_USE_EMULATORS=1 npx vite build --outDir /tmp/logbook-e2e/LogBook
 //   npx firebase emulators:exec --only auth,firestore --project flightlog-82a3c \
 //       "node scripts/e2e.js /tmp/logbook-e2e"
 //

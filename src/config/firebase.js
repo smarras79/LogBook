@@ -23,9 +23,9 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 
 // Local end-to-end testing only (scripts/e2e.js): a build made with
-// REACT_APP_USE_EMULATORS=1 talks to the Firebase emulators instead of the
+// VITE_USE_EMULATORS=1 talks to the Firebase emulators instead of the
 // real project. Normal builds (npm run build / npm run deploy) never do.
-if (process.env.REACT_APP_USE_EMULATORS === '1') {
+if (import.meta.env.VITE_USE_EMULATORS === '1') {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8085);
 }
