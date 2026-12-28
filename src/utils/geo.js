@@ -2,19 +2,42 @@
 
 import { COUNTRY_TO_CONTINENT } from '../data/geography';
 import AIRPORTS_DATABASE from '../data/airports';
+import COUNTRY_CONTINENTS from '../data/countryContinents.json';
+import { searchLoadedAirports } from '../data/airportLookup';
 
-export const getContinent = (country) => COUNTRY_TO_CONTINENT[country] || 'Unknown';
+// Older records may carry the long country names used by the public airport data.
+const COUNTRY_ALIASES = {
+  'United States': 'USA', 'United Kingdom': 'UK', 'United Arab Emirates': 'UAE',
+  'Czech Republic': 'Czechia', "Cote d'Ivoire": 'Ivory Coast', 'Burma': 'Myanmar',
+};
+export const normaliseCountry = (country) => COUNTRY_ALIASES[country] || country || '';
+
+export const getContinent = (country) => {
+  const c = normaliseCountry(country);
+  return COUNTRY_TO_CONTINENT[c] || COUNTRY_CONTINENTS[c] || 'Unknown';
+};
 
 export const searchAirports = (query) => {
+  // Every airport in the world (IATA and ICAO codes) from the bundled table;
+  // calling this also starts loading it the first time the picker is used.
+  const world = searchLoadedAirports(query, 8);
   if (!query || query.length < 2) return [];
   const q = query.toLowerCase().trim();
 
-  return AIRPORTS_DATABASE.filter(airport =>
+  const curated = AIRPORTS_DATABASE.filter(airport =>
     airport.code.toLowerCase().includes(q) ||
     airport.city.toLowerCase().includes(q) ||
     airport.name.toLowerCase().includes(q) ||
     (airport.country && airport.country.toLowerCase().includes(q))
-  ).slice(0, 8); // Limit to 8 suggestions
+  );
+  // An exact code match (IATA or ICAO) always comes first.
+  const exact = world.filter(a => a.code.toLowerCase() === q || (a.icao || '').toLowerCase() === q);
+  const seen = new Set();
+  return [...exact, ...curated, ...world].filter(a => {
+    if (seen.has(a.code)) return false;
+    seen.add(a.code);
+    return true;
+  }).slice(0, 8); // Limit to 8 suggestions
 };
 
 // --- MATH UTILS ---

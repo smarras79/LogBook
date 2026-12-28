@@ -2,7 +2,7 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { modalOverlay, modalContent } from '../styles/constants';
 
-const GmailImportProgressModal = ({ importProgress }) => {
+const GmailImportProgressModal = ({ importProgress, onCancel }) => {
   return (
     <div style={modalOverlay}>
       <div style={{
@@ -46,7 +46,7 @@ const GmailImportProgressModal = ({ importProgress }) => {
             borderRadius: '10px',
             transition: 'width 0.3s ease',
             width: importProgress.phase === 'searching'
-              ? `${(importProgress.currentQuery / importProgress.totalQueries) * 100}%`
+              ? `${(importProgress.currentQuery / (importProgress.totalQueries || 1)) * 100}%`
               : `${importProgress.totalEmails > 0 ? (importProgress.currentEmail / importProgress.totalEmails) * 100 : 0}%`
           }} />
         </div>
@@ -70,7 +70,7 @@ const GmailImportProgressModal = ({ importProgress }) => {
               }
             </div>
             <div style={{fontSize: '11px', color: '#666', marginTop: '4px'}}>
-              {importProgress.phase === 'searching' ? 'Queries' : 'Emails'}
+              {importProgress.phase === 'searching' ? 'Searches' : 'Emails checked'}
             </div>
           </div>
           <div style={{
@@ -93,12 +93,22 @@ const GmailImportProgressModal = ({ importProgress }) => {
           color: '#999'
         }}>
           {importProgress.phase === 'searching'
-            ? `${Math.round((importProgress.currentQuery / importProgress.totalQueries) * 100)}% complete`
+            ? `${Math.round((importProgress.currentQuery / (importProgress.totalQueries || 1)) * 100)}% complete`
             : importProgress.totalEmails > 0
               ? `${Math.round((importProgress.currentEmail / importProgress.totalEmails) * 100)}% complete`
               : 'Starting...'
           }
         </div>
+
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            style={{ marginTop: '18px', padding: '8px 18px', border: '1px solid #ddd', background: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: '#555' }}
+          >
+            Cancel
+          </button>
+        )}
       </div>
     </div>
   );

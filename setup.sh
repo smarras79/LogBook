@@ -30,7 +30,7 @@ if [ -d "node_modules" ]; then
     read -p "Do you want to reinstall? (y/N): " reinstall
     if [[ $reinstall =~ ^[Yy]$ ]]; then
         echo "🗑️  Removing old dependencies..."
-        rm -rf node_modules package-lock.json
+        rm -rf node_modules
     else
         echo "⏭️  Skipping installation"
         echo ""

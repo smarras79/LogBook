@@ -383,11 +383,40 @@ MIT License - Free to use, modify, and distribute
 
 ---
 
+## 📧 Gmail import and privacy
+
+"Add Flights from Gmail" runs entirely in the visitor's browser:
+
+1. Google is asked for read-only Gmail access (the token stays in memory and is revoked when the scan ends).
+2. Gmail is searched for flight emails; for each match only the **sender and subject** are fetched.
+3. An email is opened only if the sender is a known airline / travel agency or the subject reads like a booking document (`looksLikeFlightEmail` in `src/services/gmailImportService.js`). Everything else stays unopened.
+4. The parser (`src/services/gmailParsingService.js`) extracts route, date, flight number, airline, aircraft and cabin. Only those fields (`toSavableFlight`) are saved, and only for flights the user adds. No email text, subject, booking reference or payment detail is stored or logged.
+
+The site owner therefore never has access to anyone's email. Never commit Google OAuth client-secret files (they are git-ignored); the browser flow does not need one.
+
+## 🧪 Tests
+
+```bash
+npm test -- --watchAll=false        # parser, Gmail import and airport-table unit tests
+```
+
+Security rules (needs Java 21+; `npm i --no-save firebase-tools@13 @firebase/rules-unit-testing`):
+
+```bash
+npx firebase emulators:exec --only firestore --project demo-logbook "node scripts/firestore-rules.test.mjs"
+```
+
+Full browser run with a fake mailbox against the emulators: see the header of `scripts/e2e.js`.
+
+After changing `firestore.rules`, publish them with `npx firebase deploy --only firestore:rules`.
+
+---
+
 ## 🙏 Credits
 
 - **Icons**: Lucide React
 - **Fonts**: Google Fonts (Playfair Display, DM Sans)
-- **Airport Data**: Compiled from public sources
+- **Airport Data**: [OpenFlights](https://openflights.org/data.php) airport database (Open Database License) — every airport with an IATA or ICAO code, bundled in `src/data/airportsFull.json`; regenerate with `python3 scripts/build-airports.py`
 - **Design Inspiration**: Modern travel apps and airline lounges
 
 ---

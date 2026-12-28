@@ -1,0 +1,170 @@
+// End-to-end check of the whole Gmail import path in a real browser, with a
+// fake Google sign-in and a fake Gmail mailbox (no real account is touched).
+//
+//   REACT_APP_USE_EMULATORS=1 BUILD_PATH=/tmp/logbook-e2e/LogBook npx react-scripts build
+//   npx firebase emulators:exec --only auth,firestore --project flightlog-82a3c \
+//       "node scripts/e2e.js /tmp/logbook-e2e"
+//
+// It verifies that: only flight-looking emails are ever opened, the airline's
+// "(VCE)"-style codes resolve, flights can be added, and nothing but flight
+// fields is stored.
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+
+const root = path.resolve(process.argv[2] || 'e2e-site');
+const shots = process.env.E2E_SHOTS || root;
+const b64url = (t) => Buffer.from(t, 'utf-8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// ── the fake mailbox ────────────────────────────────────────────────────────
+const lufthansaHtml = `<html><body><script type="application/ld+json">${JSON.stringify([{
+  '@context': 'http://schema.org', '@type': 'FlightReservation', reservationNumber: '2DZWLX',
+  reservationStatus: 'http://schema.org/ReservationConfirmed',
+  reservationFor: { '@type': 'Flight', flightNumber: '325', airline: { '@type': 'Airline', name: 'Lufthansa', iataCode: 'LH' },
+    departureAirport: { '@type': 'Airport', name: 'Venice', iataCode: '(VCE)' },
+    arrivalAirport: { '@type': 'Airport', name: 'Frankfurt', iataCode: '(FRA)' },
+    departureTime: '2026-12-27T06:45:00+01:00', arrivalTime: '2026-12-27T08:10:00+01:00' },
+}])}</script><p>Dear traveller, card ending 4242 was charged EUR 512.30.</p></body></html>`;
+const airCanadaText = `Booking confirmation\nBooking reference: ABC123\n\nFlight AC845\nFrankfurt (FRA) to Montreal (YUL)\nSun 27 Dec 2026  Departs 10:35\nAircraft: Boeing 787-9\nCabin: Economy\n`;
+const MAILBOX = [
+  { id: 'lh1', from: 'Lufthansa <booking@lufthansa.com>', subject: 'Your booking confirmation', html: lufthansaHtml, labelIds: ['INBOX'] },
+  { id: 'ac1', from: 'Air Canada <confirmation@aircanada.ca>', subject: 'Air Canada - Booking Confirmation ABC123', plain: airCanadaText, labelIds: ['INBOX'] },
+  { id: 'bank1', from: 'My Bank <statements@mybank.example>', subject: 'Your statement is ready', plain: 'IBAN IT60 X054 2811 1010 0000 0123 456. Balance 10,000.', labelIds: ['INBOX'] },
+  { id: 'pers1', from: 'Mum <mum@example.org>', subject: 'Flight home for Christmas?', plain: 'Are you taking the flight VCE to FRA? Call me. Private stuff.', labelIds: ['INBOX'] },
+  { id: 'promo1', from: 'Lufthansa <newsletter@lufthansa.com>', subject: 'Fly to New York from 399', plain: 'JFK deals. FRA to JFK from 399.', labelIds: ['INBOX', 'CATEGORY_PROMOTIONS'] },
+];
+const headersOf = (m) => [{ name: 'From', value: m.from }, { name: 'Subject', value: m.subject }, { name: 'Date', value: 'Tue, 01 Dec 2026 09:00:00 +0000' }];
+const fullOf = (m) => ({ id: m.id, labelIds: m.labelIds, internalDate: String(Date.UTC(2026, 11, 1, 9)),
+  payload: { mimeType: 'multipart/alternative', headers: headersOf(m), parts: [
+    ...(m.plain ? [{ mimeType: 'text/plain', headers: [], body: { data: b64url(m.plain) } }] : []),
+    ...(m.html ? [{ mimeType: 'text/html', headers: [], body: { data: b64url(m.html) } }] : []) ] } });
+
+const FAKE_GSI = `window.google = window.google || {}; window.google.accounts = { oauth2: {
+  initTokenClient: (cfg) => ({ requestAccessToken: () => setTimeout(() => cfg.callback({ access_token: 'fake-token', scope: cfg.scope }), 50) }),
+  hasGrantedAllScopes: () => true,
+  revoke: (t, cb) => { window.__revoked = t; if (cb) cb(); } } };`;
+
+const types = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.png': 'image/png' };
+const srv = http.createServer((q, r) => {
+  let p = path.join(root, decodeURIComponent(q.url.split('?')[0]));
+  if (p.endsWith('/')) p += 'index.html';
+  fs.readFile(p, (e, b) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); r.end(b); } });
+}).listen(4173);
+
+const results = [];
+const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  const errors = [], dialogs = [], opened = { metadata: [], full: [] }, external = [];
+  page.on('pageerror', e => errors.push(e.message));
+  // (requests this test blocks itself, such as the map script, show up as ERR_FAILED)
+  page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text().slice(0, 200)); });
+  page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
+
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (['localhost', '127.0.0.1'].includes(url.hostname)) return route.continue();
+    if (url.hostname === 'accounts.google.com') return route.fulfill({ contentType: 'application/javascript', body: FAKE_GSI });
+    if (url.hostname === 'gmail.googleapis.com') {
+      const json = (o) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
+      if (route.request().headers().authorization !== 'Bearer fake-token') return route.fulfill({ status: 401, body: '{}' });
+      const m = /\/messages\/([^/?]+)/.exec(url.pathname);
+      if (!m) return json({ messages: MAILBOX.map(x => ({ id: x.id })), resultSizeEstimate: MAILBOX.length });
+      const msg = MAILBOX.find(x => x.id === m[1]);
+      if (url.searchParams.get('format') === 'metadata') {
+        opened.metadata.push(msg.id);
+        return json({ id: msg.id, labelIds: msg.labelIds, payload: { headers: headersOf(msg).slice(0, 2) } });
+      }
+      opened.full.push(msg.id);
+      return json(fullOf(msg));
+    }
+    external.push(url.hostname);
+    return route.abort();
+  });
+
+  const shot = (n) => page.screenshot({ path: path.join(shots, `e2e-${n}.png`) });
+  const step = process.env.E2E_VERBOSE ? async (n) => { console.log(`[${n}]`, (await page.innerText('body')).replace(/\s+/g, ' ').slice(0, 700)); } : async () => {};
+
+  await page.goto('http://localhost:4173/LogBook/');
+  await page.locator('button', { hasText: 'Continue without account' }).click();
+  await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
+  await page.fill('input[type="email"]', `traveller${Date.now()}@example.com`);
+  await page.fill('input[placeholder="Password"]', 'correct-horse-9');
+  await page.locator('button[type="submit"]', { hasText: 'Create Account' }).click();
+  await page.locator('button', { hasText: /Log ?out|Sign ?out/i }).first().waitFor({ timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  await step('signed-up'); await shot('1-signed-in');
+  check('sign-up works and the logbook opens', !(await page.innerText('body')).includes('Sign in to start your logbook'));
+
+  // ── Gmail import ──────────────────────────────────────────────────────────
+  await page.locator('button', { hasText: 'Add Flights from Gmail' }).click();
+  await page.waitForTimeout(500);
+  await step('range'); await shot('2-date-range');
+  const dates = page.locator('input[type="date"]');
+  await dates.nth(0).fill('2026-01-01'); await dates.nth(1).fill('2026-12-28');
+  await page.locator('button', { hasText: /Search|Find/ }).last().click();
+  await page.locator('text=/FRA/').first().waitFor({ timeout: 20000 });
+  await page.waitForTimeout(500);
+  await step('suggestions'); await shot('3-suggestions');
+  const body = await page.innerText('body');
+  check('finds the Lufthansa flight with clean codes', /VCE\s*→\s*FRA/.test(body) && !body.includes('(VCE)'), '');
+  check('finds the Air Canada flight', /FRA\s*→\s*YUL/.test(body));
+  const fullSet = [...new Set(opened.full)].sort();
+  check('only airline emails were opened', JSON.stringify(fullSet) === JSON.stringify(['ac1', 'lh1']), `opened: ${fullSet.join(', ')}`);
+  check('bank, personal and promo emails were never opened', !['bank1', 'pers1', 'promo1'].some(id => opened.full.includes(id)));
+  check('the Google token is revoked after the scan', (await page.evaluate(() => window.__revoked)) === 'fake-token');
+  check('no card or booking data is shown', !/4242|512\.30|2DZWLX|ABC123/.test(body));
+
+  // add every suggestion
+  for (let i = 0; i < 4; i++) {
+    const add = page.getByRole('button', { name: 'Add', exact: true }).first();
+    if (!(await add.count())) break;
+    await add.click();
+    await page.waitForTimeout(2500);
+  }
+  await step('added'); await shot('4-added');
+  check('no "Could not verify airports" alert', !dialogs.some(d => /verify airports/i.test(d)), dialogs.join(' | '));
+  const close = page.locator('button[aria-label="Close"]').first();
+  if (await close.count()) await close.click();
+  await page.waitForTimeout(2500);
+  await step('list'); await shot('5-logbook');
+
+  // ── what was stored ───────────────────────────────────────────────────────
+  const stored = await page.evaluate(async () => {
+    const dbs = await indexedDB.databases();
+    const name = dbs.map(d => d.name).find(n => n && n.startsWith('firebaseLocalStorageDb'));
+    const user = await new Promise((res) => { const rq = indexedDB.open(name); rq.onsuccess = () => {
+      const g = rq.result.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll(); g.onsuccess = () => res(g.result[0].value); }; });
+    const r = await fetch(`http://127.0.0.1:8085/v1/projects/flightlog-82a3c/databases/(default)/documents/users/${user.uid}`,
+      { headers: { Authorization: `Bearer ${user.stsTokenManager.accessToken}` } });
+    return r.text();
+  });
+  const flightsStored = (stored.match(/"flightNumber"/g) || []).length;
+  check('both flights are saved to the account', flightsStored >= 2 && stored.includes('LH325') && stored.includes('AC845'), `${flightsStored} flight(s)`);
+  check('nothing from the emails is stored except flight fields', !/4242|512\.30|2DZWLX|ABC123|snippet|confirmationNumber|Dear traveller|subject/i.test(stored));
+  if (process.env.E2E_VERBOSE) console.log('[stored keys]', [...new Set(stored.match(/"[A-Za-z]+": \{/g) || [])].join(' '));
+  check('airports resolved (coordinates and countries stored)', /"Italy"/.test(stored) && /"Canada"/.test(stored) && /"distance"/.test(stored));
+
+  // ── manual add with an ICAO code ──────────────────────────────────────────
+  await page.locator('button', { hasText: 'Manual Add' }).click();
+  await page.fill('input[placeholder^="From"]', 'LIPZ');
+  await page.waitForTimeout(700);
+  await page.fill('input[placeholder^="From"]', 'LIPZ');
+  await page.waitForTimeout(300);
+  await shot('6-icao-picker');
+  check('typing an ICAO code (LIPZ) suggests the airport', /Venice/.test(await page.innerText('body')));
+  await page.fill('input[placeholder^="To"]', 'EDDM');
+  await page.locator('input[type="date"]').first().fill('2026-11-02');
+  await page.locator('form button[type="submit"]').click();
+  await page.waitForTimeout(4000);
+  await step('manual'); await shot('7-manual-added');
+  check('a flight entered with ICAO codes is saved as VCE → MUC', /VCE/.test(await page.innerText('body')) && /MUC/.test(await page.innerText('body')), dialogs.join(' | '));
+
+  check('no JavaScript errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  console.log('other hosts the page tried to reach (all blocked in this test):', [...new Set(external)].join(', ') || 'none');
+  await browser.close(); srv.close();
+  const failed = results.filter(r => !r).length;
+  console.log(`\n${results.length - failed}/${results.length} checks passed`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('E2E crashed:', e.message.split('\n').slice(0, 4).join(' ')); process.exit(2); });

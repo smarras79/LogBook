@@ -1,12 +1,22 @@
-import { extractRawHtml, decodeEmailBody } from '../utils/email';
+// Flight extraction from a single Gmail message.
+//
+// PRIVACY: this module runs entirely in the user's browser. It returns ONLY
+// flight fields (route, date, flight number, airline, aircraft, cabin, booking
+// reference). It never returns subject lines, snippets, names, prices, payment
+// details or any other email text, and it never logs email content.
+
+import { extractRawHtml, extractEmailTexts, decodeHtmlEntities } from '../utils/email';
 import AIRPORTS_DATABASE from '../data/airports';
+import IATA_CODE_SET from '../data/iataCodes';
+import {
+  AIRLINE_CODES, AMBIGUOUS_AIRLINE_CODES, lookupSender, airlineCodeForName,
+} from '../data/airlineCodes';
 
 // ─── Airport validation ──────────────────────────────────────────────────────
 
-const AIRPORT_CODE_SET = new Set(AIRPORTS_DATABASE.map(a => a.code));
-
-// Extra known airports not yet in the local DB (safety net)
-const EXTRA_IATA = new Set([
+// Well-known airports. Codes in this set are trusted even in looser contexts.
+const CURATED_AIRPORTS = new Set([
+  ...AIRPORTS_DATABASE.map(a => a.code),
   // North America
   'JFK','LGA','EWR','LAX','SFO','ORD','MDW','ATL','DFW','DEN','SEA','PHX','MIA','FLL','MCO',
   'BOS','IAD','DCA','BWI','PHL','MSP','DTW','CLT','LAS','SAN','SJC','OAK','PDX','IAH','HOU',
@@ -16,12 +26,12 @@ const EXTRA_IATA = new Set([
   'CDG','ORY','NCE','LYS','MRS','TLS','BOD','NTE',
   'FRA','MUC','BER','DUS','HAM','CGN','STR','NUE','HAJ',
   'AMS','BRU','ZRH','GVA','VIE','PRG','WAW','KRK','BUD','OTP','SOF','SKP',
-  'FCO','CIA','MXP','LIN','BGY','VCE','TSF','NAP','BLQ','CTA','PSA','PMO','BRI','GOA','TRN','CAG',
+  'FCO','CIA','MXP','LIN','BGY','VCE','TSF','NAP','BLQ','CTA','PSA','PMO','BRI','GOA','TRN',
+  'CAG','OLB','AHO','VRN','FLR',
   'MAD','BCN','PMI','AGP','VLC','SVQ','BIO','IBZ',
   'LIS','OPO','FAO','ATH','HER','SKG','IST','SAW','ESB','ADB',
   'DUB','SNN','CPH','OSL','TRF','ARN','GOT','HEL','TMP','RVN',
-  'SVO','DME','LED','KZN','SVX',
-  'BEG','ZAG','LJU','DBV',
+  'SVO','DME','LED','KZN','SVX','BEG','ZAG','LJU','DBV',
   // Middle East
   'DXB','DWC','AUH','SHJ','DOH','KWI','BAH','MCT','SLL','ADE',
   'TLV','BEY','AMM','BGW','IKA','THR','MHD','SYZ','RUH','JED','DMM','MED','AHB',
@@ -29,30 +39,24 @@ const EXTRA_IATA = new Set([
   'SIN','KUL','LGK','PEN','BKK','DMK','HKT','CNX','USM','HKG','MFM',
   'TPE','TSA','NRT','HND','KIX','CTS','OKA','NGO','ICN','GMP','PUS',
   'PEK','PKX','PVG','SHA','CAN','SZX','CTU','KMG','CSX','WUH','XIY',
-  'HAN','SGN','DAD','PQC','RGN','MDL','BKI','KCH','PEN',
+  'HAN','SGN','DAD','PQC','RGN','MDL','BKI','KCH',
   'DEL','BOM','BLR','MAA','CCU','HYD','COK','AMD','JAI','GOI','PAT','LKO','IXC',
-  'CMB','HRI','KTM','DAC','CGP','RGN','MNL','CEB','DVO','ILO',
-  'CGK','SUB','DPS','UPG','PLM','SOC','BPN',
-  'PNH','REP','VTE','RGN',
+  'CMB','HRI','KTM','DAC','CGP','MNL','CEB','DVO','ILO',
+  'CGK','SUB','DPS','UPG','PLM','SOC','BPN','PNH','REP','VTE',
   // Oceania
   'SYD','MEL','BNE','PER','ADL','OOL','CBR','TSV','CNS','AKL','CHC','WLG','ZQN',
-  // South America
+  // Latin America & Caribbean
   'GRU','CGH','GIG','SDU','EZE','AEP','SCL','PMC','LIM','CUZ','BOG','MDE','CLO','GYE','UIO',
   'CCS','PTY','SJO','GUA','SAL','MGA','TGU','BZE','HAV','SDQ','SJU','AUA','CUR',
   // Africa
   'JNB','HLA','CPT','PLZ','DUR','NBO','MBA','ADD','ACC','ABV','LOS','KAN','PHC',
-  'DKR','ABJ','ACC','LFW','OUA','BKO','NIM','LOS','CBQ','PHC',
-  'DAR','ZNZ','EBB','KGL','JRO','HAH','MRU','SEZ',
-  'CMN','RAK','FEZ','TNG','ALG','TUN','SFA','TLM',
-  'CAI','HRG','SSH','LXR','ASW','KRT','ADD',
+  'DKR','ABJ','LFW','OUA','BKO','NIM','CBQ','DAR','ZNZ','EBB','KGL','JRO','HAH','MRU','SEZ',
+  'CMN','RAK','FEZ','TNG','ALG','TUN','SFA','TLM','CAI','HRG','SSH','LXR','ASW','KRT',
   'MPM','LAD','DLA','NSI','LBV','BZV','FBM','HRE','BUQ','WVB',
 ]);
 
-const isValidAirportCode = (code) =>
-  AIRPORT_CODE_SET.has(code) || EXTRA_IATA.has(code);
-
-// Codes that must never be treated as airports
-const EXCLUDE_CODES = new Set([
+// 3-letter tokens that are (almost) never an airport when they show up in an email.
+const NOT_AIRPORTS = new Set([
   'THE','AND','FOR','ARE','BUT','NOT','YOU','ALL','CAN','HAS','WAS','ONE','OUR','OUT',
   'DAY','GET','HIM','HIS','HOW','ITS','MAY','NEW','NOW','OLD','SEE','TWO','WHO','WAY',
   'ANY','FEW','GOT','HER','LET','PUT','SAY','SHE','TOO','USE','AGO','BIG','END','FAR',
@@ -60,585 +64,767 @@ const EXCLUDE_CODES = new Set([
   'BED','BOX','BOY','BUS','BUY','CAR','CUT','DID','DOG','EAT','EYE','FUN','GAS','HAD',
   'HAT','HIT','HOT','ICE','JOB','KEY','KID','LAW','LAY','LED','LOT','LOW','MAP','MEN',
   'MET','MIX','OIL','PAY','PER','PIE','POP','RAN','RAW','RED','SIT','SIX','SKY',
-  'SON','SUM','TAX','TEA','TEN','TIP','VAN','WAR','WET','WIN','WON','YEA',
+  'SON','SUM','TAX','TEA','TEN','TIP','VAN','WAR','WET','WIN','WON','YEA','VAT','IVA',
   'FRI','SAT','SUN','MON','TUE','WED','THU','JAN','FEB','MAR','APR','JUN','JUL',
   'AUG','SEP','OCT','NOV','DEC',
   'USD','EUR','GBP','CAD','AUD','JPY','CNY','INR','KRW','MXN','BRL','CHF','SEK','NOK',
   'DKK','NZD','SGD','HKD','TWD','THB','MYR','PHP','IDR','VND','PLN','CZK','HUF','RUB',
   'ZAR','AED','SAR','ILS','EGP','QAR','KWD','BHD','OMR','JOD','TRY',
   'LBS','OZS','KGS','GMS','MLS','QTS','PTS','GLS',
-  'PDF','APP','WWW','COM','ORG','NET','GOV','EDU','MIL','BIZ','HTML','CSS','XML',
-  'API','URL','SSL','VPN','DNS','FTP','SQL','PHP','JSP','ASP','DOC','XLS','PPT','ZIP',
+  'PDF','APP','WWW','COM','ORG','NET','GOV','EDU','MIL','BIZ','CSS','XML',
+  'API','URL','SSL','VPN','DNS','FTP','SQL','JSP','ASP','DOC','XLS','PPT','ZIP',
   'RAR','TAR','GIF','PNG','JPG','SVG','BMP','TXT','CSV','LOG','BAK','TMP','EXE','DLL',
   'SYS','BAT','CMD','REG','INI','CFG','DAT','BIN','ISO','IMG','DMG','APK','IPA',
   'EST','PST','CST','MST','GMT','UTC','EDT','PDT','CDT','MDT','BST','CET','EET','JST',
-  'KST','IST','ICT','PKT','HKT','SGT','AEDT','AEST',
+  'KST','IST','ICT','PKT','HKT','SGT',
   'INC','LLC','LTD','PLC','LLP','CEO','CFO','COO','CTO','CIO','CMO',
   'EVP','SVP','AVP','MGR','DIR','REP','REF','FAQ','TBD','TBA','ETA','ETD','ROI','KPI',
   'SLA','NDA','MOU','LOI','RFP','RFQ','POC','MVP','UAT',
   'FWD','BCC','EOM','EOD','EOY','YTD','FYI','BTW','IMO','TBH','IDK','OMG','LOL','THX',
-  'VIP','TSA','CBP','ICE','DHS','DOT','FAA','CAA','PNR','SSR','OSI',
+  'VIP','TSA','CBP','DHS','DOT','FAA','CAA','PNR','SSR','OSI',
   'RES','CNF','CNL','CHG','ADV','ACK','REQ','TKT','EMD','PTA','ITN',
   'NON','OFF','PRO','VIA','MAX','MIN','AVG','TOT','SUB','DEL','UPD',
-  'FIX','BUG','SRC','DST','OBJ','ARR','DEP','RET','ALT','OPT',
-  // Common false positives from city-name abbreviations
-  'LOS','LAS','SAN','NEW','OLD','BAY',
+  'FIX','BUG','SRC','DST','OBJ','ARR','DEP','RET','ALT','OPT','ECO','BIZ','PAX','QTY',
+  'LOS','LAS','SAN','BAY','SMS','PIN','ATM','CVV','TEL','FAX','MRS','DNI','NIF','CIF',
 ]);
 
-// Month name → 2-digit number
-const MONTH_MAP = {
-  jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',
-  jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12',
-  january:'01',february:'02',march:'03',april:'04',june:'06',
-  july:'07',august:'08',september:'09',october:'10',november:'11',december:'12',
+// Strong context: the code sits in an explicit route such as "Rome (FCO) → Olbia (OLB)".
+// Real airports that double as words or time zones (IST, DEL, MAN, LAS, PER…) are
+// accepted here because the curated list vouches for them.
+const isStrongCode = (code) =>
+  CURATED_AIRPORTS.has(code) || (IATA_CODE_SET.has(code) && !NOT_AIRPORTS.has(code));
+
+// Weak context: a bare 3-letter token with little structure around it.
+const isWeakCode = (code) => CURATED_AIRPORTS.has(code) && !NOT_AIRPORTS.has(code);
+
+// ─── Dates ───────────────────────────────────────────────────────────────────
+
+const MONTHS = {
+  jan:1, january:1, januar:1, janeiro:1, janvier:1, janv:1, ene:1, enero:1, gen:1, gennaio:1, gener:1,
+  feb:2, february:2, februar:2, febrero:2, febbraio:2, fev:2, fevereiro:2, 'fév':2, 'févr':2, 'février':2, febr:2, febrer:2,
+  mar:3, march:3, marzo:3, 'março':3, mars:3, 'març':3, 'mär':3, 'märz':3,
+  apr:4, april:4, aprile:4, abr:4, abril:4, avr:4, avril:4,
+  may:5, mayo:5, mag:5, maggio:5, mai:5, maio:5, maig:5,
+  jun:6, june:6, juni:6, junio:6, giu:6, giugno:6, junho:6, juin:6, juny:6,
+  jul:7, july:7, juli:7, julio:7, lug:7, luglio:7, julho:7, juil:7, juillet:7, juliol:7,
+  aug:8, august:8, ago:8, agosto:8, 'août':8, aout:8, agost:8,
+  sep:9, sept:9, september:9, septiembre:9, set:9, settembre:9, setembro:9, septembre:9, setembre:9,
+  oct:10, october:10, octubre:10, ott:10, ottobre:10, out:10, outubro:10, octobre:10, okt:10, oktober:10,
+  nov:11, november:11, noviembre:11, novembre:11, novembro:11,
+  dec:12, december:12, dezember:12, dic:12, diciembre:12, dicembre:12, dez:12, dezembro:12, 'déc':12, 'décembre':12, des:12, desembre:12,
+};
+const ENGLISH_MONTHS = [
+  'january','february','march','april','may','june','july','august','september','october',
+  'november','december','jan','feb','mar','apr','jun','jul','aug','sep','sept','oct','nov','dec',
+];
+const alternation = (words) => [...words].sort((a, b) => b.length - a.length).join('|');
+const MON = `(${alternation(Object.keys(MONTHS))})`;
+const MON_EN = `(${alternation(ENGLISH_MONTHS)})`;
+const NB = '(^|[^\\p{L}\\p{N}])';   // "not preceded by a letter or digit"
+
+const DATE_PATTERNS = {
+  // 27 Feb 2025 · 27FEB25 · 27-Feb-25 · 27 de febrero de 2025 · 27. Februar 2025 · Thu 27 Feb
+  dmy: new RegExp(
+    `${NB}(\\d{1,2})(?:st|nd|rd|th|º|°|\\.)?(?:[\\s\\-/.]{0,3}(?:de\\s+|d['’])?)${MON}\\.?` +
+    `(?:(?:,?\\s{1,2}|[\\-/.]|\\s+de\\s+|\\s+del\\s+)((?:19|20)\\d{2})|[\\-/]?(\\d{2}))?(?![\\p{L}\\p{N}:])`, 'giu'),
+  // Feb 27, 2025 · February 27
+  mdy: new RegExp(
+    `${NB}${MON_EN}\\.?\\s{1,2}(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s{1,2}((?:19|20)\\d{2}))?(?![\\p{L}\\p{N}:])`, 'giu'),
+  // 2025-02-27
+  iso: /(^|[^\d-])((?:19|20)\d{2})-(\d{2})-(\d{2})(?![\d-])/g,
+  // 2025/02/27
+  ymd: /(^|[^\d/.])((?:19|20)\d{2})[/.](\d{1,2})[/.](\d{1,2})(?![\d/.])/g,
+  // 27/02/2025 · 02/27/2025 · 27.02.2025 · 27-02-2025 · 27/02/25
+  num: /(^|[^\d/.-])(\d{1,2})([/.-])(\d{1,2})\3((?:19|20)\d{2}|\d{2})(?![\d/.-]|:\d)/g,
 };
 
-// ─── Phase 1 helpers ─────────────────────────────────────────────────────────
+// Words right before a date that mark it as "when the booking was made", not a travel date.
+const NON_TRAVEL_DATE_RE = /(?:issued?|date of issue|issue date|issuing date|booked(?: on)?|booking date|date of booking|purchased?(?: on)?|purchase date|payment date|paid on|transaction date|sent|emisi[oó]n|emitido(?: el)?|fecha de (?:compra|emisi[oó]n|reserva|pago)|emissione|emesso(?: il)?|data (?:di |de |da |d['’])?(?:emissione|acquisto|prenotazione|compra|emiss[aã]o|reserva|pagamento)|date d['’](?:[eé]mission|achat)|ausgestellt(?: am)?|buchungsdatum|born|birth|nacimiento|nascita|expir\w*|valid until|caduc\w*)\W{0,6}(?:\p{L}{2,9}\.?,?\s)?$/iu;
 
-const AIRLINE_DOMAINS = {
-  'united.com':'United Airlines','delta.com':'Delta Air Lines','aa.com':'American Airlines',
-  'southwest.com':'Southwest Airlines','jetblue.com':'JetBlue','alaskaair.com':'Alaska Airlines',
-  'britishairways.com':'British Airways','lufthansa.com':'Lufthansa','airfrance.com':'Air France',
-  'klm.com':'KLM','emirates.com':'Emirates','qatarairways.com':'Qatar Airways',
-  'singaporeair.com':'Singapore Airlines','cathaypacific.com':'Cathay Pacific',
-  'turkishairlines.com':'Turkish Airlines','thy.com':'Turkish Airlines',
-  'aircanada.com':'Air Canada','qantas.com':'Qantas','iberia.com':'Iberia',
-  'vueling.com':'Vueling','tap.pt':'TAP Air Portugal','ana.co.jp':'ANA',
-  'jal.com':'Japan Airlines','thaiairways.com':'Thai Airways','koreanair.com':'Korean Air',
-  'evaair.com':'EVA Air','virginatlantic.com':'Virgin Atlantic','swiss.com':'Swiss',
-  'austrian.com':'Austrian','finnair.com':'Finnair','sas.se':'SAS',
-  'ryanair.com':'Ryanair','easyjet.com':'easyJet','wizzair.com':'Wizz Air',
-  'spirit.com':'Spirit Airlines','flyfrontier.com':'Frontier Airlines',
-  'norwegian.com':'Norwegian','flypgs.com':'Pegasus Airlines',
-  'pegasusairlines.com':'Pegasus Airlines','sunexpress.com':'SunExpress',
-  'flypeach.com':'Peach Aviation','airasia.com':'AirAsia','lionair.co.id':'Lion Air',
-  'ethiopianairlines.com':'Ethiopian Airlines','egyptair.com':'EgyptAir',
-  'saudia.com':'Saudia','airarabia.com':'Air Arabia','flydubai.com':'flydubai',
-  'flynas.com':'flynas','goindigo.in':'IndiGo','airindigo.com':'IndiGo',
-  'airindia.in':'Air India','spicejet.com':'SpiceJet','vistara.com':'Vistara',
-  'aeromexico.com':'Aeroméxico','copaair.com':'Copa Airlines',
-  'avianca.com':'Avianca','latam.com':'LATAM','tam.com.br':'LATAM Brasil',
-  'gol.com':'GOL','azul.com.br':'Azul','aeroflot.ru':'Aeroflot',
-  'transavia.com':'Transavia','volotea.com':'Volotea','eurowings.com':'Eurowings',
-  'brusselsairlines.com':'Brussels Airlines','lot.com':'LOT Polish Airlines',
-  'airserbia.com':'Air Serbia','airmalta.com':'Air Malta','aegeanair.com':'Aegean Airlines',
-  'silkair.com':'SilkAir','kenyanairways.com':'Kenya Airways',
-  'airnewzealand.com':'Air New Zealand','garuda-indonesia.com':'Garuda Indonesia',
-  'expedia.com':'','booking.com':'','kayak.com':'','priceline.com':'','orbitz.com':'',
-  'travelocity.com':'','tripadvisor.com':'','edreams.com':'','opodo.com':'',
-  'lastminute.com':'','gotogate.com':'','volagratis.com':'','bravofly.com':'',
-  'skyscanner.com':'','momondo.com':'','travelport.com':'','amadeus.com':'',
+const pad2 = (n) => String(n).padStart(2, '0');
+const toIso = (y, m, d) => {
+  if (!(y >= 1990 && y <= 2040) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCMonth() !== m - 1) return ''; // 31 Feb etc.
+  return `${y}-${pad2(m)}-${pad2(d)}`;
+};
+const dayDiff = (isoA, isoB) => Math.round((Date.parse(isoA) - Date.parse(isoB)) / 86400000);
+const twoDigitYear = (yy) => (yy > 60 ? 1900 + yy : 2000 + yy);
+
+// When an email says "27 Feb" with no year, pick the year that puts the flight
+// on or after the email (allowing a month of slack for receipts sent afterwards).
+const inferYear = (m, d, emailIso) => {
+  const baseYear = emailIso ? parseInt(emailIso.slice(0, 4), 10) : new Date().getUTCFullYear();
+  const sameYear = toIso(baseYear, m, d);
+  if (!emailIso || !sameYear) return sameYear;
+  if (dayDiff(sameYear, emailIso) < -30) return toIso(baseYear + 1, m, d) || sameYear;
+  return sameYear;
 };
 
-// Airline name patterns for body-text detection (catches emails from OTAs / forwarded bookings)
-const AIRLINE_NAME_RE = /\b(united airlines?|delta air lines?|american airlines?|southwest|jetblue|alaska airlines?|british airways?|lufthansa|air france|klm|emirates|qatar airways?|singapore airlines?|cathay pacific|turkish airlines?|air canada|qantas|iberia|vueling|tap air|tap portugal|swiss|austrian|finnair|scandinavian|norwegian|ryanair|easyjet|wizz air|wizz|spirit airlines?|frontier airlines?|pegasus|flypgs|peach aviation|airasia|air asia|lion air|ethiopian airlines?|egypt\s*air|saudia|air arabia|flydubai|flynas|indigo|air india|spicejet|vistara|aerom[eé]xico|copa airlines?|avianca|latam|gol|azul|aeroflot|transavia|volotea|eurowings|brussels airlines?|lot polish|air serbia|air malta|aegean|sunexpress|garuda|kenya airways?|south african|thai airways?|malaysia airlines?|vietnam airlines?|china eastern|china southern|air china|japan airlines?|all nippon|flydubai|middle east airlines?|royal jordanian|oman air|gulf air|etihad)/i;
-
-// Broad flight-email keywords (any one of these is enough to flag an email for parsing)
-const FLIGHT_KEYWORDS_RE = /\b(e-?ticket|eticket|itinerary|boarding\s*pass|flight\s+confirm|booking\s+confirm|trip\s+confirm|check-?in|your\s+flight|your\s+trip|reservation|confirmation|ticket\s+number|booking\s+ref|booking\s+reference|passenger\s+name|flight\s+number|departure\s+date|departure\s+time|pnr|locator|reservation\s+number|travel\s+itinerary|flight\s+receipt|travel\s+confirmation)\b/i;
-
-// ─── Phase 2 helpers ─────────────────────────────────────────────────────────
-
-// Returns true if code appears as a standalone token (not flanked by other uppercase letters)
-// This prevents matching "LOS" from "LOS ANGELES" or "SAN" from "SAN FRANCISCO"
-const isStandaloneCode = (text, matchIndex, code) => {
-  const before = text[matchIndex - 1];
-  const after = text[matchIndex + code.length];
-  const flankedLeft = before && /[A-Z]/.test(before);
-  const flankedRight = after && /[A-Z]/.test(after);
-  return !flankedLeft && !flankedRight;
+const inTravelWindow = (iso, emailIso) => {
+  if (!iso || !emailIso) return false;
+  const diff = dayDiff(iso, emailIso);
+  return diff >= -30 && diff <= 365;
 };
 
-const isGoodCode = (code) =>
-  isValidAirportCode(code) && !EXCLUDE_CODES.has(code);
-
-// ─── Aircraft detection ───────────────────────────────────────────────────────
-
-// Normalise a raw aircraft string to a clean display name
-const normaliseAircraft = (raw) => {
-  if (!raw) return '';
-  // Strip fare/booking-class suffixes (e.g. "A340-600FARE" → "A340-600")
-  // No word-boundary anchors: FARE is never a valid part of any aircraft name
-  const s = raw.trim().replace(/FARE/gi, '').replace(/\s+/g, ' ').trim();
-  // Airbus: "AIRBUS INDUSTRIE A380-800" → "Airbus A380-800"
-  let m = s.match(/airbus\s+(?:industrie\s+)?a?\s*(3\d{2}[a-z0-9\-]*(?:neo|ceo|xwb|lr|er|f)?)/i);
-  if (m) return 'Airbus A' + m[1].toUpperCase();
-  // Boeing: "BOEING B777-200LR" → "Boeing 777-200LR"
-  m = s.match(/boeing\s+b?\s*(7\d{2}[a-z0-9\-]*)/i);
-  if (m) return 'Boeing ' + m[1].toUpperCase();
-  // Short Airbus codes: "A320", "A380-800", "A321neo"
-  m = s.match(/\b(A3\d{2}[a-z0-9\-]*(?:neo|ceo|xwb)?)\b/i);
-  if (m) return 'Airbus ' + m[1].toUpperCase();
-  // Short Boeing codes: "B737", "B777-300ER"
-  m = s.match(/\b(B7\d{2}[a-z0-9\-]*)\b/i);
-  if (m) return 'Boeing ' + m[1].toUpperCase();
-  // Embraer: "Embraer 190", "E190", "ERJ 145"
-  m = s.match(/embraer\s+e?\s*(1\d{2}[a-z0-9\-]*)/i);
-  if (m) return 'Embraer ' + m[1];
-  m = s.match(/\b(E[12]\d{2}[a-z]?)\b/i);
-  if (m) return 'Embraer ' + m[1].toUpperCase();
-  // Bombardier CRJ / Dash 8 / Q series
-  m = s.match(/\b(CRJ[\s\-]?\d{3}[a-z]*)\b/i);
-  if (m) return m[1].replace(/\s/, '-').toUpperCase();
-  m = s.match(/\b(Q\s*\d{3}|Dash\s*8[\s\-]\d{3})\b/i);
-  if (m) return m[1];
-  // ATR
-  m = s.match(/\b(ATR[\s\-]?\d{2})\b/i);
-  if (m) return m[1].replace(/\s/, '-').toUpperCase();
-  return '';
-};
-
-// Extract all aircraft type mentions from text, in document order (allows duplicates)
-const extractAllAircraftTypes = (text) => {
-  const hits = []; // { pos, type }
-  const addHit = (re, transform) => {
+// Scan text for dates. Returns [{ pos, end, iso, travel, explicitYear }] sorted by position.
+export const findDates = (text, { emailIso = '', usStyle = false } = {}) => {
+  const found = [];
+  const add = (m, iso, explicitYear) => {
+    if (!iso) return;
+    const pos = m.index + m[1].length;
+    const before = text.slice(Math.max(0, pos - 48), pos);
+    found.push({ pos, end: m.index + m[0].length, iso, explicitYear, travel: !NON_TRAVEL_DATE_RE.test(before) });
+  };
+  const each = (re, fn) => {
     re.lastIndex = 0;
-    for (const m of text.matchAll(re)) {
-      const type = transform(m);
-      if (type) hits.push({ pos: m.index, type });
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      fn(m);
+      if (m[0].length === 0) re.lastIndex++;
     }
   };
 
-  addHit(/\bboeing\s+b?\s*(7\d{2}[a-z0-9\-]*)/gi,     m => 'Boeing '   + m[1].toUpperCase());
-  addHit(/\bairbus\s+(?:industrie\s+)?a?\s*(3\d{2}[a-z0-9\-]*(?:neo|ceo|xwb|lr|er|f)?)/gi,
-                                                         m => 'Airbus A'  + m[1].toUpperCase());
-  addHit(/\bembraer\s+e?\s*(1\d{2}[a-z0-9\-]*)/gi,     m => 'Embraer '  + m[1]);
-  addHit(/\b(CRJ[\s\-]?\d{3}[a-z]*)\b/gi,              m => m[1].replace(/\s/,'-').toUpperCase());
-  addHit(/\b(ATR[\s\-]?\d{2})\b/gi,                    m => m[1].replace(/\s/,'-').toUpperCase());
+  each(DATE_PATTERNS.iso, m => add(m, toIso(+m[2], +m[3], +m[4]), true));
+  each(DATE_PATTERNS.ymd, m => add(m, toIso(+m[2], +m[3], +m[4]), true));
 
-  // If no full-name matches, try short codes
-  if (hits.length === 0) {
-    addHit(/\b(A3\d{2}[a-z0-9\-]*(?:neo|ceo|xwb)?)\b/gi, m => 'Airbus ' + m[1].toUpperCase());
-    addHit(/\b(B7\d{2}[a-z0-9\-]*)\b/gi,                  m => 'Boeing ' + m[1].toUpperCase());
-    addHit(/\b(E[12]\d{2}[a-z]?)\b/gi,                    m => 'Embraer '+ m[1].toUpperCase());
+  each(DATE_PATTERNS.dmy, m => {
+    const day = +m[2];
+    const month = MONTHS[m[3].toLowerCase()];
+    if (m[4]) return add(m, toIso(+m[4], month, day), true);
+    if (m[5]) return add(m, toIso(twoDigitYear(+m[5]), month, day), true);
+    // No year: avoid reading "1 may" / "2 set" in a sentence as a date.
+    const token = m[3];
+    const looksLikeMonth = token.length > 3 || /^\p{Lu}/u.test(token) || /de\s+$/i.test(m[0].slice(0, m[0].length - token.length));
+    if (!looksLikeMonth) return undefined;
+    return add(m, inferYear(month, day, emailIso), false);
+  });
+
+  each(DATE_PATTERNS.mdy, m => {
+    const month = MONTHS[m[2].toLowerCase()];
+    const day = +m[3];
+    if (m[4]) return add(m, toIso(+m[4], month, day), true);
+    if (!/^\p{Lu}/u.test(m[2])) return undefined;
+    return add(m, inferYear(month, day, emailIso), false);
+  });
+
+  each(DATE_PATTERNS.num, m => {
+    const a = +m[2], b = +m[4], sep = m[3];
+    let year = +m[5];
+    if (m[5].length === 2) {
+      if (sep !== '/') return;
+      year = twoDigitYear(year);
+    }
+    const dmy = toIso(year, b, a);
+    const mdy = toIso(year, a, b);
+    let iso;
+    if (dmy && !mdy) iso = dmy;
+    else if (mdy && !dmy) iso = mdy;
+    else if (dmy && mdy) {
+      if (dmy === mdy || sep === '.') iso = dmy; // dotted dates are never month-first
+      else {
+        const dOk = inTravelWindow(dmy, emailIso), mOk = inTravelWindow(mdy, emailIso);
+        iso = dOk !== mOk ? (dOk ? dmy : mdy) : (usStyle ? mdy : dmy);
+      }
+    }
+    add(m, iso, true);
+  });
+
+  // Drop overlapping matches (keep the one that starts first; explicit year wins ties).
+  found.sort((x, y) => x.pos - y.pos || (y.explicitYear - x.explicitYear) || (y.end - x.end));
+  const out = [];
+  for (const d of found) {
+    const last = out[out.length - 1];
+    if (last && d.pos < last.end) {
+      if (!last.explicitYear && d.explicitYear) out[out.length - 1] = d;
+      continue;
+    }
+    out.push(d);
   }
-
-  return hits.sort((a, b) => a.pos - b.pos).map(h => h.type.replace(/FARE/gi, '').replace(/-$/, '').trim());
+  return out;
 };
 
-// Convenience: first aircraft type in text, or ''
-const extractAircraftType = (text) => extractAllAircraftTypes(text)[0] || '';
+// ─── Flight numbers ──────────────────────────────────────────────────────────
 
-// ─── Flight number helpers ────────────────────────────────────────────────────
+const FLIGHT_WORD = '(?:flight|flights|flt|vuelo|vuelos|volo|voli|voo|voos|vol|vols|flug|vlucht)';
+const FLIGHT_NO_RE = /(^|[^A-Za-z0-9])([A-Z]{2}|[A-Z]\d|\d[A-Z])(\s?-?\s?)(\d{1,4})(?![A-Za-z0-9]|[:.,]\d|\s?%)/g;
+const FLIGHT_WORD_NO_RE = new RegExp(
+  `${FLIGHT_WORD}\\s*(?:number|no\\.?|n[º°o]\\.?|num\\.?|n[uú]mero|nummer)?\\s*[:#]?\\s*(\\d{2,4})(?!\\d|[:.,/-]\\d)`, 'gi');
+const FLIGHT_WORD_BEFORE_RE = new RegExp(`${FLIGHT_WORD}\\W{0,12}$`, 'i');
+const LOOKS_LIKE_AIRCRAFT_RE = /^(?:A2[0-9]{2}|A3[0-9]{2}|B7[0-9]{2})$/;
 
-// Extract all IATA flight numbers from text in document order.
-// Handles standard 2-letter codes (EK788) and numeric-prefix codes (6E123).
-// Deduplicates while preserving order.
-const extractAllFlightNumbers = (text) => {
+// Returns [{ pos, end, fn, code }] sorted by position.
+export const findFlightNumbers = (text, senderCode = '') => {
   const hits = [];
-  const seen = new Set();
-  // Pattern: 1-2 uppercase letters OR a digit + 1 uppercase letter, then 1-4 digits
-  // Covers: AA123, EK788, PC706, B6234, 6E123, U2345, W6678
-  const re = /\b([A-Z]{1,2}|\d[A-Z])\s?(\d{1,4})\b/g;
-  for (const m of text.matchAll(re)) {
-    const fn = m[1].replace(/\s/, '') + m[2];
-    if (!seen.has(fn)) { seen.add(fn); hits.push({ pos: m.index, fn }); }
-  }
-  return hits.sort((a, b) => a.pos - b.pos).map(h => h.fn);
-};
-
-// Extract all (CODE) parenthesised airport codes from text in order
-const extractParenCodes = (text) => {
-  const codes = [];
-  const re = /\(([A-Z]{3})\)/g;
   let m;
-  while ((m = re.exec(text)) !== null) {
-    const code = m[1];
-    if (isGoodCode(code)) codes.push(code);
+  FLIGHT_NO_RE.lastIndex = 0;
+  while ((m = FLIGHT_NO_RE.exec(text)) !== null) {
+    const [, pre, code, sep, digits] = m;
+    const pos = m.index + pre.length;
+    if (!AIRLINE_CODES[code]) continue;
+    if (sep === '' && LOOKS_LIKE_AIRCRAFT_RE.test(code + digits)) continue;
+    if (AMBIGUOUS_AIRLINE_CODES.has(code) && sep !== '') {
+      if (!FLIGHT_WORD_BEFORE_RE.test(text.slice(Math.max(0, pos - 24), pos))) continue;
+    }
+    hits.push({ pos, end: m.index + m[0].length, fn: code + String(parseInt(digits, 10)), code });
   }
-  return codes;
+  if (senderCode) {
+    FLIGHT_WORD_NO_RE.lastIndex = 0;
+    while ((m = FLIGHT_WORD_NO_RE.exec(text)) !== null) {
+      const start = m.index;
+      const end = start + m[0].length;
+      if (hits.some(h => h.pos < end && h.end > start)) continue;
+      hits.push({ pos: m.index, end, fn: senderCode + String(parseInt(m[1], 10)), code: senderCode });
+    }
+  }
+  return hits.sort((a, b) => a.pos - b.pos);
 };
 
-// Parse a date string into YYYY-MM-DD; returns '' on failure or out-of-range
-const parseDate = (raw) => {
-  if (!raw) return '';
-  const s = raw.trim();
+// ─── Aircraft ────────────────────────────────────────────────────────────────
 
-  const patterns = [
-    // ISO: 2025-02-27
-    { re: /^(\d{4})-(\d{2})-(\d{2})$/, fn: m => `${m[1]}-${m[2]}-${m[3]}` },
-    // 27/02/2025 or 02/27/2025 — treat as DD/MM/YYYY for European emails
-    { re: /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/, fn: m => `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}` },
-    // 27Feb2025 or 27FEB25
-    { re: /^(\d{1,2})([A-Za-z]{3})(\d{2,4})$/, fn: m => {
-      const yr = m[3].length === 2 ? (parseInt(m[3]) > 50 ? '19'+m[3] : '20'+m[3]) : m[3];
-      return `${yr}-${MONTH_MAP[m[2].toLowerCase()]||'01'}-${m[1].padStart(2,'0')}`;
-    }},
-    // Feb 27 2025 / February 27, 2025
-    { re: /^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/, fn: m => `${m[3]}-${MONTH_MAP[m[1].toLowerCase().substring(0,3)]||'01'}-${m[2].padStart(2,'0')}` },
-    // 27 Feb 2025
-    { re: /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/, fn: m => `${m[3]}-${MONTH_MAP[m[2].toLowerCase().substring(0,3)]||'01'}-${m[1].padStart(2,'0')}` },
-  ];
+const cleanAircraft = (s) => s.replace(/FARE/gi, '').replace(/[-\s]+$/, '').trim();
 
-  for (const { re, fn } of patterns) {
-    const m = s.match(re);
-    if (m) {
-      try {
-        const d = fn(m);
-        const yr = parseInt(d.split('-')[0]);
-        if (yr >= 1990 && yr <= 2040) return d;
-      } catch (_) { /* skip */ }
+// Returns [{ pos, end, value }] sorted by position.
+export const findAircraft = (text) => {
+  const hits = [];
+  const addAll = (re, transform) => {
+    for (const m of text.matchAll(re)) {
+      const value = cleanAircraft(transform(m));
+      if (value) hits.push({ pos: m.index, end: m.index + m[0].length, value });
+    }
+  };
+  addAll(/\bboeing\s+b?\s*(7\d{2}(?:[-\s]?(?:MAX)\s?\d{0,2}|-\d{1,3}[a-z]{0,2})?)/gi, m => 'Boeing ' + m[1].toUpperCase());
+  addAll(/\bairbus\s+(?:industrie\s+)?a?\s*((?:2[12]0|3\d{2})(?:-\d{3,4})?(?:neo|ceo|xwb|lr|xlr)?)/gi, m => 'Airbus A' + m[1].toUpperCase());
+  addAll(/\bembraer\s+(?:e|erj)?[\s-]?(1\d{2}|2\d{2})(?:-?e2)?/gi, m => 'Embraer ' + m[1]);
+  addAll(/\b(CRJ[\s-]?\d{3,4})\b/gi, m => m[1].replace(/[\s-]/, '-').toUpperCase());
+  addAll(/\b(ATR[\s-]?(?:42|72)(?:-\d{3})?)\b/gi, m => m[1].replace(/\s/, '-').toUpperCase());
+  addAll(/\b(?:De Havilland|Bombardier)?\s*(Dash\s?8(?:[\s-]?[Q]?\d{3})?|Q400)\b/gi, m => m[1]);
+  if (hits.length === 0) {
+    addAll(/(?:^|[^A-Za-z0-9])(A(?:2[12]0|3[0-9]{2})(?:-\d{3,4})?(?:neo|ceo|xwb|lr|xlr)?)(?![A-Za-z0-9])/g, m => 'Airbus ' + m[1].toUpperCase());
+    addAll(/(?:^|[^A-Za-z0-9])B(7[0-9]{2}(?:-\d{1,3}[A-Z]{0,2})?)(?![A-Za-z0-9])/g, m => 'Boeing ' + m[1].toUpperCase());
+    addAll(/(?:^|[^A-Za-z0-9])(E(?:170|175|190|195)(?:-E2)?)(?![A-Za-z0-9])/g, m => 'Embraer ' + m[1].toUpperCase());
+  }
+  return hits.sort((a, b) => a.pos - b.pos);
+};
+
+// ─── Cabin class ─────────────────────────────────────────────────────────────
+
+const CLASS_WORDS = 'premium\\s+economy|premium\\s+select|economy|econom[yi]a|econ[oó]mica|economica|turista|coach|main|basic|business|ejecutiva|executiva|first|primera|prima';
+const CLASS_RE = new RegExp(
+  `\\b(?:class|cabin|clase|classe|cabina|kabine|klasse)\\b\\s*[:\\-–]?\\s*(${CLASS_WORDS})\\b|\\b(${CLASS_WORDS})\\s+(?:class|cabin|clase|classe)\\b`, 'gi');
+const normaliseClass = (word) => {
+  const w = word.toLowerCase().replace(/\s+/g, ' ');
+  if (w.startsWith('premium')) return 'Premium Economy';
+  if (/^(business|ejecutiva|executiva)$/.test(w)) return 'Business';
+  if (/^(first|primera|prima)$/.test(w)) return 'First';
+  return 'Economy';
+};
+const findClasses = (text) => {
+  const hits = [];
+  for (const m of text.matchAll(CLASS_RE)) {
+    hits.push({ pos: m.index, end: m.index + m[0].length, value: normaliseClass(m[1] || m[2]) });
+  }
+  return hits;
+};
+
+// ─── Booking reference ───────────────────────────────────────────────────────
+
+const REF_LABEL_RE = /(?:confirmation|booking|reservation|record locator|locator|pnr|reference|reserva|prenotazione|localizador|buchungs(?:code|nummer)|r[eé]servation|c[oó]digo|codice)/gi;
+const REF_CODE_RE = /(?:^|[^A-Za-z0-9])([A-Z0-9]{5,8})(?![A-Za-z0-9])/g;
+const REF_STOPWORDS = new Set([
+  'NUMBER', 'NUMERO', 'FLIGHT', 'PLEASE', 'TICKET', 'STATUS', 'DETAIL', 'DETAILS', 'ONLINE',
+  'CHANGE', 'MANAGE', 'CONFIRM', 'BOOKING', 'RESERVA', 'CODICE', 'CODIGO', 'EMAIL', 'ETICKET',
+]);
+const findBookingReference = (text) => {
+  REF_LABEL_RE.lastIndex = 0;
+  let m;
+  while ((m = REF_LABEL_RE.exec(text)) !== null) {
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 60);
+    for (const c of after.matchAll(REF_CODE_RE)) {
+      const code = c[1];
+      if (REF_STOPWORDS.has(code)) continue;
+      const hasLetter = /[A-Z]/.test(code), hasDigit = /\d/.test(code);
+      if (hasLetter && (hasDigit || code.length === 6)) return code;
     }
   }
   return '';
 };
 
-// Find best flight date in free-form text
-const findDate = (text) => {
-  const searches = [
-    /\b(\d{4}-\d{2}-\d{2})\b/,
-    /\b(\d{1,2}[A-Z]{3}\d{4})\b/i,
-    /\b(\d{1,2}[A-Z]{3}\d{2})\b/i,
-    /\b((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+\d{1,2}[A-Z]{3}\d{2,4})\b/i,
-    /\b((?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4})\b/i,
-    /\b(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})\b/i,
-    /\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4})\b/,
-  ];
-  for (const re of searches) {
-    const m = text.match(re);
-    if (m) {
-      // Strip leading day-name if present
-      const raw = m[1].replace(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s*/i, '');
-      const d = parseDate(raw);
-      if (d) return d;
+// ─── Routes ──────────────────────────────────────────────────────────────────
+
+const ARROW = '(?:→|->|–>|—>|=>|➔|➝|➜|›|»|✈|>)';
+const PAREN_CODE_RE = /\(\s*([A-Z]{3})\s*\)/g;
+const BARE_ROUTE_RE = new RegExp(
+  `(^|[^A-Za-z0-9(])([A-Z]{3})(\\s*${ARROW}\\s*|\\s+(?:to|a|nach|à|para|-|–|—)\\s+|\\s?[-–—/]\\s?)([A-Z]{3})(?![A-Za-z0-9)])`, 'g');
+const ci = (words) => words.map(w => w.replace(/\p{L}/gu, c => `[${c.toLowerCase()}${c.toUpperCase()}]`)).join('|');
+const DEP_LABEL = ci(['departure', 'departs', 'departing', 'depart', 'from', 'origin', 'salida', 'origen', 'partenza', 'saída', 'saida', 'partida', 'départ', 'abflug', 'von', 'sortida']);
+const ARR_LABEL = ci(['arrival', 'arrives', 'arriving', 'arrive', 'to', 'destination', 'llegada', 'destino', 'arrivo', 'chegada', 'arrivée', 'ankunft', 'nach', 'arribada']);
+const LABEL_TAIL = "[^A-Z]{0,6}(?:[A-Za-z\\u00C0-\\u024F .,'’-]{0,40}?)(?:^|[^A-Za-z])([A-Z]{3})(?![A-Za-z])";
+const LABEL_ROUTE_RE = new RegExp(
+  `(?:^|[^\\p{L}])(?:${DEP_LABEL})(?![\\p{L}])${LABEL_TAIL}[\\s\\S]{0,160}?[^\\p{L}](?:${ARR_LABEL})(?![\\p{L}])${LABEL_TAIL}`, 'gu');
+const CHAIN_CONNECTOR_RE = new RegExp(`^[^A-Za-z0-9]*(?:${ARROW}|-|–|—|to\\b|a\\b)[\\s\\S]{0,40}$`);
+
+// Find candidate routes. Returns [{ pos, end, origin, destination, strong }] in document order.
+export const findRoutes = (text) => {
+  const routes = [];
+  // Overlap is only checked against routes found by an earlier, stronger pattern.
+  let settled = [];
+  const overlaps = (pos, end) => settled.some(r => pos < r.end && end > r.pos);
+
+  // 1. Parenthesised codes: "New York (JFK) … London (LHR)"
+  const parens = [];
+  for (const m of text.matchAll(PAREN_CODE_RE)) {
+    if (isStrongCode(m[1])) parens.push({ code: m[1], pos: m.index, end: m.index + m[0].length });
+  }
+  for (let i = 0; i < parens.length - 1;) {
+    const a = parens[i], b = parens[i + 1];
+    if (a.code === b.code || b.pos - a.end > 300) { i += 1; continue; }
+    routes.push({ pos: a.pos, end: b.end, origin: a.code, destination: b.code, strong: true });
+    // "A (AAA) → B (BBB) → C (CCC)": each airport is printed once, so chain them.
+    let last = b, j = i + 2;
+    while (j < parens.length) {
+      const c = parens[j];
+      const between = text.slice(last.end, c.pos);
+      if (c.code === last.code || between.length > 60 || !CHAIN_CONNECTOR_RE.test(between)) break;
+      routes.push({ pos: last.pos, end: c.end, origin: last.code, destination: c.code, strong: true });
+      last = c; j += 1;
+    }
+    i = j;
+  }
+
+  settled = [...routes];
+
+  // 2. Bare codes joined by an arrow, dash, slash or "to": "JFK → LHR", "MAD-BCN"
+  let m;
+  BARE_ROUTE_RE.lastIndex = 0;
+  while ((m = BARE_ROUTE_RE.exec(text)) !== null) {
+    const [, pre, c1, connector, c2] = m;
+    const pos = m.index + pre.length, end = m.index + m[0].length;
+    BARE_ROUTE_RE.lastIndex = end - 4; // re-read the last code so chains work: JFK-LHR-FCO
+    if (c1 === c2 || overlaps(pos, end)) continue;
+    const arrow = new RegExp(ARROW).test(connector);
+    const ok = arrow ? (isStrongCode(c1) && isStrongCode(c2)) : (isWeakCode(c1) && isWeakCode(c2));
+    if (ok) routes.push({ pos, end, origin: c1, destination: c2, strong: arrow });
+  }
+
+  settled = [...routes];
+
+  // 3. Labelled: "Departure: Madrid MAD 10:00 … Arrival: Rome FCO 12:30"
+  LABEL_ROUTE_RE.lastIndex = 0;
+  while ((m = LABEL_ROUTE_RE.exec(text)) !== null) {
+    const pos = m.index, end = m.index + m[0].length;
+    if (m[1] === m[2] || overlaps(pos, end)) continue;
+    if (isWeakCode(m[1]) && isWeakCode(m[2])) routes.push({ pos, end, origin: m[1], destination: m[2], strong: false });
+  }
+
+  routes.sort((a, b) => a.pos - b.pos);
+
+  // Drop a "JFK → FCO" trip summary when the email also lists JFK → LHR → FCO.
+  const chainReaches = (from, to, skip, depth) => depth < 5 && routes.some(r =>
+    r !== skip && r.origin === from && r.destination !== skip.origin &&
+    (r.destination === to ? depth > 0 : chainReaches(r.destination, to, skip, depth + 1)));
+  return routes.filter(r => !chainReaches(r.origin, r.destination, r, 0));
+};
+
+// ─── Attaching flight numbers / dates / aircraft / cabin to routes ───────────
+
+const WINDOW = 600;
+
+// Emails print flight details either before each route or after each route.
+// Work out which layout this email uses (once, for all kinds of detail) so the
+// details between two routes go to the right one.
+const detailsComeFirst = (routes, primary, secondary) => {
+  const first = routes[0], last = routes[routes.length - 1];
+  let score = 0;
+  for (const items of [primary, secondary]) {
+    if (items.some(it => it.end <= first.pos + 1 && it.pos >= first.pos - WINDOW)) score += 2;
+    if (items.some(it => it.pos >= last.end - 1 && it.end <= last.end + WINDOW)) score -= 2;
+  }
+  const voters = primary.length ? primary : secondary;
+  for (let i = 0; i < routes.length - 1; i++) {
+    const lo = routes[i].end, hi = routes[i + 1].pos;
+    for (const it of voters) {
+      if (it.pos < lo - 1 || it.end > hi + 1) continue;
+      const toPrev = it.pos - lo, toNext = hi - it.end;
+      if (toNext < toPrev) score += 1;
+      else if (toPrev < toNext) score -= 1;
     }
   }
-  return '';
+  return score >= 0;
+};
+
+// For every route pick the item (flight number, date…) that belongs to it.
+const attach = (routes, items, useBefore) => {
+  const result = routes.map(() => null);
+  if (items.length === 0) return result;
+  const beforeOf = (i) => {
+    const lo = i > 0 ? routes[i - 1].end : routes[i].pos - WINDOW;
+    const hi = routes[i].pos;
+    const c = items.filter(it => it.pos >= lo - 1 && it.end <= hi + 1);
+    return c.length ? c[c.length - 1] : null;
+  };
+  const afterOf = (i) => {
+    const lo = routes[i].end;
+    const hi = i < routes.length - 1 ? routes[i + 1].pos : routes[i].end + WINDOW;
+    const c = items.filter(it => it.pos >= lo - 1 && it.end <= hi + 1);
+    return c.length ? c[0] : null;
+  };
+  const insideOf = (i) => items.find(it => it.pos >= routes[i].pos && it.end <= routes[i].end) || null;
+
+  if (routes.length === 1) {
+    const inside = insideOf(0), b = beforeOf(0), a = afterOf(0);
+    if (inside) result[0] = inside;
+    else if (a && b) result[0] = (routes[0].pos - b.end) <= (a.pos - routes[0].end) * 1.5 ? b : a;
+    else result[0] = b || a;
+    return result;
+  }
+  routes.forEach((_, i) => { result[i] = insideOf(i) || (useBefore ? beforeOf(i) : afterOf(i)); });
+  return result;
+};
+
+// ─── Email-level signals ─────────────────────────────────────────────────────
+
+const AIRLINE_NAME_RE = /\b(united airlines?|delta air ?lines?|american airlines?|southwest airlines?|jetblue|alaska airlines?|british airways|lufthansa|air france|klm|emirates|qatar airways|etihad|singapore airlines?|cathay pacific|turkish airlines?|air canada|qantas|iberia|vueling|tap air portugal|tap portugal|swiss international|austrian airlines?|finnair|scandinavian airlines?|norwegian|ryanair|easyjet|wizz air|ita airways|alitalia|volotea|air europa|aer lingus|icelandair|spirit airlines?|frontier airlines?|pegasus airlines?|airasia|ethiopian airlines?|egyptair|saudia|air arabia|flydubai|indigo|air india|aerom[eé]xico|copa airlines?|avianca|latam|aeroflot|transavia|eurowings|brussels airlines?|lot polish|aegean|sunexpress|kenya airways|thai airways|malaysia airlines?|vietnam airlines?|china eastern|china southern|air china|japan airlines?|all nippon|korean air|royal jordanian|oman air|gulf air|royal air maroc|air new zealand|virgin atlantic|virgin australia)\b/i;
+
+const BOOKING_SIGNAL_RE = /(e-?ticket|boarding\s*pass|itinerar|booking\s+(?:ref|confirm|number|code)|confirmation\s+(?:number|code|#)|record\s+locator|\bPNR\b|reservation\s+(?:number|code)|check[\s-]?in|ticket\s+number|tarjeta\s+de\s+embarque|localizador|c[oó]digo\s+de\s+reserva|billete|carta\s+d['’]imbarco|codice\s+(?:di\s+)?prenotazione|biglietto|cart[aã]o\s+de\s+embarque|bilhete|carte\s+d['’]embarquement|num[eé]ro\s+de\s+r[eé]servation|billet|bordkarte|buchungs(?:code|nummer|best[aä]tigung)|flugticket|targeta\s+d['’]embarcament|bitllet)/i;
+
+const CANCELLED_SUBJECT_RE = /\b(cancel+ed|cancel+ation|cancelad[oa]s?|cancelaci[oó]n|cancellat[oaie]|cancellazione|annul[ée]e?s?|annullat[oaie]|annullamento|storniert|stornierung|cancelamento)\b/i;
+const NOT_REALLY_CANCELLED_RE = /rebook|re-book|new flight|alternative|free cancel|cancel+ation policy|how to cancel|nuevo vuelo|nuovo volo/i;
+
+const US_AIRLINE_CODES = new Set(['AA', 'DL', 'UA', 'WN', 'B6', 'AS', 'NK', 'F9', 'HA', 'G4', 'SY', 'MX', 'XP']);
+
+const header = (message, name) => {
+  const h = (message?.payload?.headers || []).find(x => (x.name || '').toLowerCase() === name);
+  return h ? h.value || '' : '';
+};
+
+const emailIsoDate = (message) => {
+  const ms = Number(message?.internalDate);
+  let d = Number.isFinite(ms) && ms > 0 ? new Date(ms) : new Date(header(message, 'date'));
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+};
+
+// ─── JSON-LD (schema.org FlightReservation) ──────────────────────────────────
+
+const typeIs = (obj, name) => {
+  const t = obj && obj['@type'];
+  return Array.isArray(t) ? t.includes(name) : t === name;
+};
+const asArray = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
+// Some airlines publish the code with decoration ("(VCE)", "VCE - Venice"), so
+// pull out the bare 3-letter code instead of trusting the field as-is.
+const cleanIata = (x) => {
+  const s = typeof x === 'string' ? x.trim().toUpperCase() : '';
+  if (/^[A-Z]{3}$/.test(s)) return s;
+  const m = /^[^A-Z]*([A-Z]{3})(?![A-Z])/.exec(s);
+  return m ? m[1] : '';
+};
+
+const extractJsonLdFlights = (rawHtml, messageId) => {
+  const flights = [];
+  const addFlight = (flight, reservation) => {
+    if (!flight || typeof flight !== 'object') return;
+    const origin = cleanIata(flight.departureAirport?.iataCode);
+    const destination = cleanIata(flight.arrivalAirport?.iataCode);
+    if (!origin || !destination || origin === destination) return;
+    const status = String(reservation?.reservationStatus || '');
+    if (/cancel/i.test(status)) return;
+    const dep = typeof flight.departureTime === 'string' ? flight.departureTime : '';
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(dep.trim());
+    const date = dateMatch ? toIso(+dateMatch[1], +dateMatch[2], +dateMatch[3]) : '';
+    const airlineCode = typeof flight.airline?.iataCode === 'string' ? flight.airline.iataCode.trim().toUpperCase() : '';
+    const rawNumber = String(flight.flightNumber ?? '').replace(/\s+/g, '').toUpperCase();
+    const digits = rawNumber.replace(/^[A-Z0-9]{2}(?=\d)/, (p) => (p === airlineCode || AIRLINE_CODES[p] ? '' : p));
+    let flightNumber = '';
+    if (/^\d{1,4}[A-Z]?$/.test(digits) && airlineCode) flightNumber = airlineCode + digits.replace(/^0+(?=\d)/, '');
+    else if (/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(rawNumber)) flightNumber = rawNumber;
+    const airlineName = typeof flight.airline?.name === 'string' ? flight.airline.name.trim() : '';
+    const aircraftRaw = typeof flight.aircraft === 'string' ? flight.aircraft : (flight.aircraft?.name || flight.aircraft?.model || '');
+    const ticket = asArray(reservation?.reservedTicket)[0];
+    const seating = String(ticket?.ticketedSeat?.seatingType || reservation?.bookingClass || '');
+    flights.push({
+      id: `${messageId}-ld${flights.length}`,
+      origin,
+      destination,
+      date,
+      flightNumber,
+      airline: airlineName.slice(0, 60) || AIRLINE_CODES[airlineCode] || '',
+      aircraftType: cleanAircraft(String(aircraftRaw)).slice(0, 40),
+      serviceClass: /first/i.test(seating) ? 'First' : /business/i.test(seating) ? 'Business'
+        : /premium/i.test(seating) ? 'Premium Economy' : 'Economy',
+      confirmationNumber: /^[A-Za-z0-9-]{4,12}$/.test(String(reservation?.reservationNumber || ''))
+        ? String(reservation.reservationNumber).toUpperCase() : '',
+      source: 'json-ld',
+      confidence: date ? 'high' : 'low',
+      dateSource: date ? 'structured' : 'none',
+    });
+  };
+  const visit = (node, depth) => {
+    if (!node || depth > 6) return;
+    if (Array.isArray(node)) { node.forEach(n => visit(n, depth + 1)); return; }
+    if (typeof node !== 'object') return;
+    if (node['@graph']) visit(node['@graph'], depth + 1);
+    if (typeof node['@type'] === 'undefined') return;
+    if (typeIs(node, 'FlightReservation')) asArray(node.reservationFor).forEach(f => addFlight(f, node));
+    else if (typeIs(node, 'Flight')) addFlight(node, null);
+  };
+
+  const re = /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script\s*>/gi;
+  let m;
+  while ((m = re.exec(rawHtml)) !== null) {
+    const raw = m[1].replace(/^\s*<!--|-->\s*$/g, '').replace(/^\s*\/\/<!\[CDATA\[|\/\/\]\]>\s*$/g, '').trim();
+    for (const candidate of [raw, decodeHtmlEntities(raw)]) {
+      try { visit(JSON.parse(candidate), 0); break; } catch (e) { /* malformed JSON-LD */ }
+    }
+  }
+  // The same flight is often listed once per passenger.
+  const seen = new Set();
+  return flights.filter(f => {
+    const key = `${f.origin}-${f.destination}-${f.date}-${f.flightNumber}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+// ─── Text extraction ─────────────────────────────────────────────────────────
+
+const MAX_TEXT = 200000;
+
+const extractFromText = (rawText, ctx) => {
+  const text = rawText.length > MAX_TEXT ? rawText.slice(0, MAX_TEXT) : rawText;
+  const routes = findRoutes(text);
+  if (routes.length === 0) return [];
+
+  const flightNumbers = findFlightNumbers(text, ctx.senderCode);
+  const usStyle = US_AIRLINE_CODES.has(ctx.senderCode) || /\b\d{1,2}:\d{2}\s?[ap]\.?m\b/i.test(text);
+  const allDates = findDates(text, { emailIso: ctx.emailIso, usStyle });
+  const travelDates = allDates.filter(d => d.travel);
+  const aircraft = findAircraft(text);
+  const classes = findClasses(text);
+  const reference = findBookingReference(text);
+  const hasBookingSignal = BOOKING_SIGNAL_RE.test(text) || Boolean(reference);
+
+  const before = detailsComeFirst(routes, flightNumbers, travelDates);
+  const fnFor = attach(routes, flightNumbers, before);
+  const dateFor = attach(routes, travelDates, before);
+  // Aircraft and cabin often sit on the other side of the route from the date.
+  const extrasBefore = detailsComeFirst(routes, aircraft, classes);
+  const aircraftFor = attach(routes, aircraft, extrasBefore);
+  const classFor = attach(routes, classes, extrasBefore);
+
+  let segments = routes.map((r, i) => ({
+    origin: r.origin,
+    destination: r.destination,
+    strong: r.strong,
+    pos: r.pos,
+    flightNumber: fnFor[i] ? fnFor[i].fn : '',
+    airlineCode: fnFor[i] ? fnFor[i].code : '',
+    date: dateFor[i] ? dateFor[i].iso : '',
+    dateSource: dateFor[i] ? 'text' : 'none',
+    aircraftType: aircraftFor[i] ? aircraftFor[i].value : '',
+    serviceClass: classFor[i] ? classFor[i].value : '',
+  }));
+
+  // The same route is usually printed several times (summary, details, baggage…).
+  // Keep the mention that carries a flight number; drop bare repeats.
+  const byRoute = new Map();
+  for (const s of segments) {
+    const key = `${s.origin}-${s.destination}`;
+    if (!byRoute.has(key)) byRoute.set(key, []);
+    byRoute.get(key).push(s);
+  }
+  segments = [];
+  for (const group of byRoute.values()) {
+    const withFn = group.filter(s => s.flightNumber);
+    const pool = withFn.length ? withFn : group;
+    const seen = new Map();
+    for (const s of pool) {
+      // Same flight number mentioned twice is one flight; without a number, one per date.
+      const key = s.flightNumber ? `fn:${s.flightNumber}:${withFn.length > 1 && s.date ? s.date : ''}` : `d:${s.date}`;
+      const prev = seen.get(key);
+      if (!prev) { seen.set(key, s); continue; }
+      if (!prev.date && s.date) { prev.date = s.date; prev.dateSource = s.dateSource; }
+      if (!prev.aircraftType && s.aircraftType) prev.aircraftType = s.aircraftType;
+      if (!prev.serviceClass && s.serviceClass) prev.serviceClass = s.serviceClass;
+    }
+    let kept = [...seen.values()];
+    // "d:" (no date) duplicates of a dated mention add nothing.
+    if (!withFn.length && kept.some(s => s.date)) kept = kept.filter(s => s.date);
+    segments.push(...kept);
+  }
+  segments.sort((a, b) => a.pos - b.pos);
+
+  // Is this really a booked flight (not a fare sale, hotel or train)?
+  const trustedSender = ctx.senderKnown || AIRLINE_NAME_RE.test(text.slice(0, 20000));
+  segments = segments.filter(s => {
+    if (ctx.isPromotion) return Boolean(s.flightNumber) && Boolean(reference);
+    if (s.flightNumber) return s.strong || hasBookingSignal || ctx.senderKnown;
+    return s.strong && hasBookingSignal && trustedSender;
+  });
+  if (segments.length === 0) return [];
+
+  // Dates: inherit within the email, then fall back to the email's own date.
+  const firstTravelDate = travelDates.find(d => inTravelWindow(d.iso, ctx.emailIso) || !ctx.emailIso);
+  segments.forEach((s, i) => {
+    if (s.date) return;
+    const prev = segments.slice(0, i).reverse().find(x => x.date && x.dateSource !== 'email');
+    if (prev) { s.date = prev.date; s.dateSource = 'inherited'; }
+    else if (firstTravelDate) { s.date = firstTravelDate.iso; s.dateSource = 'inherited'; }
+    else { s.date = ctx.emailIso; s.dateSource = ctx.emailIso ? 'email' : 'none'; }
+  });
+
+  const fallbackClass = classes.length ? classes[0].value : 'Economy';
+  return segments.map((s, i) => ({
+    id: `${ctx.messageId}-seg${i}`,
+    origin: s.origin,
+    destination: s.destination,
+    date: s.date,
+    flightNumber: s.flightNumber,
+    airline: AIRLINE_CODES[s.airlineCode] || ctx.senderAirline || '',
+    aircraftType: s.aircraftType || (aircraft.length === 1 ? aircraft[0].value : ''),
+    serviceClass: s.serviceClass || fallbackClass,
+    confirmationNumber: reference,
+    source: 'text',
+    confidence: s.flightNumber && s.dateSource === 'text' ? 'medium' : 'low',
+    dateSource: s.dateSource,
+  }));
 };
 
 // ─── Main export ─────────────────────────────────────────────────────────────
 
+// Returns an array of flight suggestions, or null when the message holds none.
+// `message` is a Gmail API message resource fetched with format=full.
 export const extractFlightInfo = (message) => {
-  const headers = message.payload.headers;
-  const subject = headers.find(h => h.name === 'Subject')?.value || '';
-  const from    = headers.find(h => h.name === 'From')?.value || '';
-  const dateHeader = headers.find(h => h.name === 'Date')?.value || '';
+  if (!message || !message.payload) return null;
+  const messageId = message.id || 'msg';
+  const subject = header(message, 'subject');
+  const from = header(message, 'from');
+  const emailIso = emailIsoDate(message);
 
-  const rawHtml  = extractRawHtml(message.payload);
-  const bodyText = decodeEmailBody(message.payload);
-  const fullText = (subject + ' ' + bodyText).replace(/\s+/g, ' ');
+  if (CANCELLED_SUBJECT_RE.test(subject) && !NOT_REALLY_CANCELLED_RE.test(subject)) return null;
 
-  // ── PRIMARY: JSON-LD (Schema.org FlightReservation) ──────────────────────
-  const jsonLdFlights = [];
-  try {
-    const jsonLdRe = /<script[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-    let m;
-    while ((m = jsonLdRe.exec(rawHtml)) !== null) {
-      try {
-        const data = JSON.parse(m[1].trim());
-        for (const item of (Array.isArray(data) ? data : [data])) {
-          const check = (obj, reservationNumber) => {
-            const dep = obj.departureAirport;
-            const arr = obj.arrivalAirport;
-            if (dep?.iataCode && arr?.iataCode) {
-              jsonLdFlights.push({
-                id: `${message.id}-${jsonLdFlights.length}`,
-                origin: dep.iataCode.toUpperCase(),
-                destination: arr.iataCode.toUpperCase(),
-                date: obj.departureTime ? obj.departureTime.split('T')[0] : '',
-                flightNumber: (obj.airline?.iataCode || '') + (obj.flightNumber || ''),
-                airline: obj.airline?.name || '',
-                aircraftType: (obj.aircraft?.name || obj.aircraft?.model || 'Unknown').replace(/FARE/gi, '').trim(),
-                serviceClass: item.reservedTicket?.ticketedSeat?.seatingType || 'Economy',
-                confirmationNumber: reservationNumber || item.reservationNumber || '',
-                snippet: `${dep.name || dep.iataCode} → ${arr.name || arr.iataCode}`,
-                source: 'json-ld',
-              });
-            }
-          };
-          if (item['@type'] === 'FlightReservation' && item.reservationFor)
-            check(item.reservationFor, item.reservationNumber);
-          if (item['@type'] === 'Flight')
-            check(item, '');
-        }
-      } catch (_) { /* malformed JSON-LD */ }
-    }
-  } catch (_) { /* no JSON-LD */ }
-
-  if (jsonLdFlights.length > 0) {
-    const valid = jsonLdFlights.filter(f => f.origin && f.destination && f.origin !== f.destination);
-    if (valid.length > 0) {
-      console.log(`JSON-LD: ${valid.length} flight(s) in "${subject}"`);
-      return valid;
-    }
+  // 1. Structured data embedded by the airline — the most reliable source.
+  const jsonLd = extractJsonLdFlights(extractRawHtml(message.payload), messageId);
+  if (jsonLd.length > 0) {
+    jsonLd.forEach(f => {
+      if (!f.date) { f.date = emailIso; f.dateSource = emailIso ? 'email' : 'none'; }
+    });
+    return jsonLd;
   }
 
-  // ── PHASE 1: Is this a flight email? ─────────────────────────────────────
-  // Check from-domain
-  let isFromAirline = false;
-  let detectedAirline = '';
-  let airlineCode = '';
-
-  for (const [domain, name] of Object.entries(AIRLINE_DOMAINS)) {
-    const dp = domain.replace('.', '\\.');
-    if (new RegExp(`[.@]${dp}`, 'i').test(from) || from.toLowerCase().includes(domain)) {
-      isFromAirline = true;
-      detectedAirline = name;
-      // Derive 2-letter IATA code from the known mapping
-      const codeMap = {
-        'united airlines':'UA','delta air lines':'DL','american airlines':'AA',
-        'southwest airlines':'WN','jetblue':'B6','alaska airlines':'AS',
-        'british airways':'BA','lufthansa':'LH','air france':'AF','klm':'KL',
-        'emirates':'EK','qatar airways':'QR','singapore airlines':'SQ',
-        'cathay pacific':'CX','turkish airlines':'TK','air canada':'AC',
-        'qantas':'QF','iberia':'IB','vueling':'VY','tap air portugal':'TP',
-        'ana':'NH','japan airlines':'JL','thai airways':'TG','korean air':'KE',
-        'eva air':'BR','virgin atlantic':'VS','swiss':'LX','austrian':'OS',
-        'finnair':'AY','sas':'SK','ryanair':'FR','easyjet':'U2','wizz air':'W6',
-        'spirit airlines':'NK','frontier airlines':'F9','norwegian':'DY',
-        'pegasus airlines':'PC','sunexpress':'XQ','peach aviation':'MM',
-        'airasia':'AK','lion air':'JT','ethiopian airlines':'ET','egyptair':'MS',
-        'saudia':'SV','air arabia':'G9','flydubai':'FZ','flynas':'XY',
-        'indigo':'6E','air india':'AI','spicejet':'SG','vistara':'UK',
-        'aeroméxico':'AM','copa airlines':'CM','avianca':'AV','latam':'LA',
-        'gol':'G3','azul':'AD','aeroflot':'SU','eurowings':'EW',
-        'brussels airlines':'SN','lot polish airlines':'LO','aegean airlines':'A3',
-      };
-      airlineCode = codeMap[name.toLowerCase()] || '';
-      break;
-    }
+  // 2. Text patterns.
+  const sender = lookupSender(from);
+  let senderAirline = sender.airline;
+  if (!senderAirline) {
+    const displayName = from.replace(/<[^>]*>/g, '');
+    const nm = AIRLINE_NAME_RE.exec(displayName);
+    if (nm) senderAirline = nm[0];
   }
-
-  // Check for airline name anywhere in body (catches OTA-forwarded bookings)
-  const airlineNameMatch = AIRLINE_NAME_RE.exec(fullText);
-  if (airlineNameMatch && !detectedAirline) {
-    detectedAirline = airlineNameMatch[0];
-  }
-
-  const hasFlightIndicator = FLIGHT_KEYWORDS_RE.test(subject + ' ' + fullText);
-
-  // Skip if there's truly no flight signal at all
-  if (!isFromAirline && !airlineNameMatch && !hasFlightIndicator) {
-    return null;
-  }
-
-  // ── PHASE 2: Extract route data ───────────────────────────────────────────
-
-  // Helper: detect airline name from body if not already known
-  if (!detectedAirline) {
-    const airlinePatterns = [
-      [/\bunited\s*airlines?\b/i,'United Airlines'],[/\bdelta\s*air\s*lines?\b/i,'Delta Air Lines'],
-      [/\bamerican\s*airlines?\b/i,'American Airlines'],[/\bsouthwest\b/i,'Southwest Airlines'],
-      [/\bjetblue\b/i,'JetBlue'],[/\bbritish\s*airways?\b/i,'British Airways'],
-      [/\blufthansa\b/i,'Lufthansa'],[/\bair\s*france\b/i,'Air France'],
-      [/\bklm\b/i,'KLM'],[/\bemirates\b/i,'Emirates'],[/\bqatar\b/i,'Qatar Airways'],
-      [/\bsingapore\s*air/i,'Singapore Airlines'],[/\bturkish\b/i,'Turkish Airlines'],
-      [/\biberia\b/i,'Iberia'],[/\btap\s*(portugal|air)?\b/i,'TAP'],
-      [/\bswiss\b/i,'Swiss'],[/\bryanair\b/i,'Ryanair'],[/\beasyjet\b/i,'easyJet'],
-      [/\bpegasus\b/i,'Pegasus Airlines'],[/\bwizz\s*air\b/i,'Wizz Air'],
-      [/\blatam\b/i,'LATAM'],[/\bgol\b/i,'GOL'],[/\bazul\b/i,'Azul'],
-      [/\bavianca\b/i,'Avianca'],[/\baeroflo[tc]\b/i,'Aeroflot'],
-      [/\bethiopian\b/i,'Ethiopian Airlines'],[/\begyptair\b/i,'EgyptAir'],
-      [/\bair\s*india\b/i,'Air India'],[/\bindigo\b/i,'IndiGo'],
-      [/\baerom[eé]xico\b/i,'Aeroméxico'],[/\bcopa\s*airlines?\b/i,'Copa Airlines'],
-      [/\bqantas\b/i,'Qantas'],[/\bair\s*canada\b/i,'Air Canada'],
-      [/\bair\s*arabia\b/i,'Air Arabia'],[/\bflydubai\b/i,'flydubai'],
-      [/\bairasia\b/i,'AirAsia'],[/\bcathay\b/i,'Cathay Pacific'],
-    ];
-    for (const [re, name] of airlinePatterns) {
-      if (re.test(fullText)) { detectedAirline = name; break; }
-    }
-  }
-
-  // Extract confirmation number
-  let confirmationNumber = '';
-  const confM = fullText.match(/(?:confirm(?:ation)?|booking|pnr|locator|reference|reservation)\s*(?:number|code|no|#|:)?\s*[:\s]*([A-Z0-9]{5,8})\b/i);
-  if (confM) confirmationNumber = confM[1].toUpperCase();
-
-  // ── Strategy A: multi-segment extraction ──────────────────────────────────
-  const extractSegments = (text) => {
-    const segs = [];
-    let m;
-
-    // A1. Standard: DayDate ... FlightNum ... (CODE) ... (CODE)
-    const reA1 = /((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s*\d{1,2}[A-Z]{3}\d{2,4})[^]{0,500}?([A-Z]{2}\d{2,4})[^]{0,300}?\(([A-Z]{3})\)[^]{0,400}?\(([A-Z]{3})\)/gi;
-    while ((m = reA1.exec(text)) !== null) {
-      const [,date,fn,c1,c2] = m;
-      if (isGoodCode(c1) && isGoodCode(c2) && c1 !== c2)
-        segs.push({ date, flightNumber: fn, origin: c1, destination: c2 });
-    }
-
-    // A2. FlightNum-first: FlightNum DayDate ... (CODE) ... (CODE)  (Emirates/Gulf style)
-    if (segs.length === 0) {
-      const reA2 = /([A-Z]{2}\d{2,4})\s*((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s*\d{1,2}[A-Z]{3}\d{2,4})[^]{0,600}?\(([A-Z]{3})\)[^]{0,600}?\(([A-Z]{3})\)/gi;
-      while ((m = reA2.exec(text)) !== null) {
-        const [,fn,date,c1,c2] = m;
-        if (isGoodCode(c1) && isGoodCode(c2) && c1 !== c2)
-          segs.push({ date, flightNumber: fn, origin: c1, destination: c2 });
-      }
-    }
-
-    // A3. All (CODE) pairs in document order — simplest and most universal.
-    // Only start a new leg from an airport that is either (a) the first airport
-    // in the sequence, or (b) a genuine transit — meaning it appeared twice
-    // consecutively in the sequence (arrival code immediately followed by the
-    // same departure code). This prevents "FLL → JFK → [status text mentions
-    // FLL again]" from generating a phantom JFK→FLL return leg.
-    if (segs.length === 0) {
-      const parenCodes = extractParenCodes(text);
-      // Find transit airports: those that appear consecutively (arr then dep)
-      const transitAirports = new Set();
-      for (let i = 0; i < parenCodes.length - 1; i++) {
-        if (parenCodes[i] === parenCodes[i + 1]) transitAirports.add(parenCodes[i]);
-      }
-      for (let i = 0; i < parenCodes.length - 1; i++) {
-        const orig = parenCodes[i], dest = parenCodes[i + 1];
-        if (orig === dest) continue;
-        const origIsStart = i === 0;
-        const origIsTransit = transitAirports.has(orig);
-        if ((origIsStart || origIsTransit) && !segs.some(s => s.origin === orig && s.destination === dest))
-          segs.push({ date: '', flightNumber: '', aircraftType: '', origin: orig, destination: dest });
-      }
-    }
-
-    // For segments that lack flight numbers (A3 path), try to assign in-order
-    // from all flight numbers found in the text (e.g. EK788, EK404, EK355…)
-    if (segs.length > 0 && segs.every(s => !s.flightNumber)) {
-      const allFns = extractAllFlightNumbers(text);
-      segs.forEach((s, i) => { if (allFns[i]) s.flightNumber = allFns[i]; });
-    }
-
-    // Similarly assign aircraft types in-order when not already set
-    if (segs.length > 0 && segs.every(s => !s.aircraftType)) {
-      const allAircraft = extractAllAircraftTypes(text);
-      if (allAircraft.length === segs.length) {
-        // Perfect match — assign 1:1
-        segs.forEach((s, i) => { s.aircraftType = allAircraft[i]; });
-      } else if (allAircraft.length > 0) {
-        // Use whatever we found; repeat last value if short
-        segs.forEach((s, i) => { s.aircraftType = allAircraft[i] || allAircraft[allAircraft.length - 1]; });
-      }
-    }
-
-    return segs;
+  const ctx = {
+    messageId,
+    emailIso,
+    senderKnown: sender.known,
+    senderAirline,
+    senderCode: airlineCodeForName(senderAirline),
+    isPromotion: Array.isArray(message.labelIds) && message.labelIds.includes('CATEGORY_PROMOTIONS'),
   };
 
-  const segments = extractSegments(fullText);
-  if (segments.length > 0) {
-    console.log(`Segments (${segments.length}) in "${subject}"`);
-    const emailDate = (() => { try { return new Date(dateHeader).toISOString().split('T')[0]; } catch(_){return '';} })();
-    const emailAircraftTypes = extractAllAircraftTypes(fullText);
-    return segments.map((seg, idx) => ({
-      id: `${message.id}-seg${idx}`,
-      origin: seg.origin,
-      destination: seg.destination,
-      date: (seg.date ? parseDate(seg.date.replace(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s*/i,'')) : '') || findDate(fullText) || emailDate,
-      flightNumber: seg.flightNumber || '',
-      airline: detectedAirline,
-      aircraftType: seg.aircraftType || emailAircraftTypes[idx] || emailAircraftTypes[0] || '',
-      serviceClass: 'Economy',
-      confirmationNumber,
-      snippet: `${seg.origin} → ${seg.destination}`,
-      source: 'multi-segment',
-    }));
+  // The HTML and plain-text alternatives carry the same content: parse the
+  // richer one first and only fall back to the other if it yields nothing.
+  const { htmlText, plainText } = extractEmailTexts(message.payload);
+  for (const body of [htmlText, plainText]) {
+    if (!body) continue;
+    const found = extractFromText(`${subject} \n ${body}`, ctx);
+    if (found.length > 0) return found;
   }
+  return null;
+};
 
-  // ── Strategy B: single-route patterns ────────────────────────────────────
-  let origin = '', destination = '';
+// ─── Cross-email helpers ─────────────────────────────────────────────────────
 
-  const routePatterns = [
-    // "from JFK to LAX" / "flight from JFK to LAX"
-    /(?:flight|flying|from|depart(?:ing|ure)?|route)\s+(?:from\s+)?([A-Z]{3})\s+(?:to|→|->|–)\s+([A-Z]{3})/gi,
-    // Arrow: JFK → LAX  or  JFK -> LAX
-    /\b([A-Z]{3})\s*(?:→|->|=>|➔|»)\s*([A-Z]{3})\b/g,
-    // City (CODE) to City (CODE)
-    /\b[A-Za-z\s,]+-?\s*\(([A-Z]{3})\)\s+(?:to|→|->)\s+[A-Za-z\s,]+-?\s*\(([A-Z]{3})\)/gi,
-    // Flight number + two codes close together: EK788 ACC DXB  or  EK788 ACC/DXB
-    /\b[A-Z]{2}\d{1,4}\s+([A-Z]{3})\s*[\/\-\s]\s*([A-Z]{3})\b/g,
-    // "departure: JFK  …  arrival: LAX"
-    /(?:departure|depart|origin)\s*[:\s]+([A-Z]{3})[\s\S]{0,200}?(?:arrival|arrive|destination)\s*[:\s]+([A-Z]{3})/gi,
-    // Slash route: JFK/LAX
-    /\b([A-Z]{3})\/([A-Z]{3})\b/g,
-    // Dash route with flight context nearby: "route JFK-LAX" or "itinerary JFK-LAX"
-    /(?:route|itinerary|flight).{0,30}\b([A-Z]{3})\s*[-–]\s*([A-Z]{3})\b/gi,
-  ];
+const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 };
+const rank = (f) => (f.source === 'json-ld' ? 10 : 0) + (CONFIDENCE_RANK[f.confidence] || 0);
+const dateIsFirm = (f) => f.dateSource === 'structured' || f.dateSource === 'text';
 
-  for (const re of routePatterns) {
-    re.lastIndex = 0;
-    for (const m of fullText.matchAll(re)) {
-      const c1 = m[1]?.toUpperCase(), c2 = m[2]?.toUpperCase();
-      if (c1 && c2 && isGoodCode(c1) && isGoodCode(c2) && c1 !== c2) {
-        origin = c1; destination = c2; break;
-      }
+const mergeInto = (keep, other) => {
+  for (const field of ['flightNumber', 'airline', 'aircraftType', 'confirmationNumber']) {
+    if (!keep[field] && other[field]) keep[field] = other[field];
+  }
+  if (keep.serviceClass === 'Economy' && other.serviceClass && other.serviceClass !== 'Economy') {
+    keep.serviceClass = other.serviceClass;
+  }
+  return keep;
+};
+
+// A booking produces several emails (confirmation, reminder, check-in, boarding
+// pass). Collapse them into one suggestion per flight, keeping the best data.
+export const mergeFlightSuggestions = (flights) => {
+  const sorted = [...flights].sort((a, b) => rank(b) - rank(a));
+  const kept = [];
+  for (const f of sorted) {
+    const sameRoute = kept.filter(k => k.origin === f.origin && k.destination === f.destination);
+    let match = sameRoute.find(k => k.date === f.date &&
+      (!k.flightNumber || !f.flightNumber || k.flightNumber === f.flightNumber));
+    if (!match && !dateIsFirm(f)) {
+      // Guessed date: fold into a firmer sighting of the same flight or booking.
+      match = sameRoute.find(k =>
+        (f.flightNumber && k.flightNumber === f.flightNumber) ||
+        (f.confirmationNumber && k.confirmationNumber === f.confirmationNumber));
     }
-    if (origin) break;
+    if (match) mergeInto(match, f);
+    else kept.push({ ...f });
   }
+  return kept;
+};
 
-  // ── Strategy C: context-proximity scan ───────────────────────────────────
-  if (!origin) {
-    const contextRe = /(?:flight|depart|arrive|from|to|origin|destination|airport).{0,50}([A-Z]{3})/gi;
-    const found = [];
-    for (const m of fullText.matchAll(contextRe)) {
-      const code = m[1];
-      if (isGoodCode(code) && isStandaloneCode(fullText, m.index + m[0].length - 3, code) && !found.includes(code))
-        found.push(code);
+// Pair an outbound flight with its return (same booking or same email, reversed route).
+export const groupRoundTrips = (flights) => {
+  const messageOf = (f) => String(f.id || '').replace(/-(?:ld|seg)\d+$/, '');
+  const result = [];
+  const used = new Set();
+  for (let i = 0; i < flights.length; i++) {
+    if (used.has(i)) continue;
+    const outbound = flights[i];
+    let returnIndex = -1;
+    for (let j = 0; j < flights.length; j++) {
+      if (j === i || used.has(j)) continue;
+      const c = flights[j];
+      const reversed = outbound.origin === c.destination && outbound.destination === c.origin;
+      const sameBooking = (outbound.confirmationNumber && outbound.confirmationNumber === c.confirmationNumber) ||
+        messageOf(outbound) === messageOf(c);
+      const later = outbound.date && c.date && c.date >= outbound.date;
+      if (reversed && sameBooking && later) { returnIndex = j; break; }
     }
-    if (found.length >= 2) { origin = found[0]; destination = found[1]; }
+    if (returnIndex === -1) { result.push(outbound); continue; }
+    used.add(i);
+    used.add(returnIndex);
+    const returnFlight = flights[returnIndex];
+    result.push({
+      ...outbound,
+      id: `${outbound.id}-rt`,
+      isRoundTrip: true,
+      outboundFlight: outbound,
+      returnFlight,
+      returnDate: returnFlight.date,
+    });
   }
+  return result;
+};
 
-  // ── Strategy D: last resort — any parenthesised codes ────────────────────
-  if (!origin) {
-    // Deduplicate to prevent (FLL)…(FLL)…(JFK) producing FLL→FLL
-    const paren = [...new Set(extractParenCodes(fullText).filter(c => !EXCLUDE_CODES.has(c)))];
-    if (paren.length >= 2) { origin = paren[0]; destination = paren[1]; }
+// True when the logbook already holds this flight (same route and date).
+export const isAlreadyLogged = (candidate, existingFlights) => {
+  const matches = (o, d, date) => (existingFlights || []).some(f => {
+    if (!f) return false;
+    if (f.origin === o && f.destination === d && f.date === date) return true;
+    if (f.isRoundTrip && f.origin === d && f.destination === o && f.returnDate === date) return true;
+    return Array.isArray(f.legs) && f.legs.length > 1 && f.date === date &&
+      f.legs.some(l => l.origin === o && l.destination === d);
+  });
+  if (candidate.isRoundTrip && candidate.outboundFlight && candidate.returnFlight) {
+    return matches(candidate.outboundFlight.origin, candidate.outboundFlight.destination, candidate.outboundFlight.date) &&
+      matches(candidate.returnFlight.origin, candidate.returnFlight.destination, candidate.returnFlight.date);
   }
-
-  // ── Strategy E: last resort — any standalone 3-letter codes (airline email only)
-  if (!origin && isFromAirline) {
-    const allRe = /\b([A-Z]{3})\b/g;
-    const found = [];
-    for (const m of fullText.matchAll(allRe)) {
-      const code = m[1];
-      if (isGoodCode(code) && isStandaloneCode(fullText, m.index, code) && !found.includes(code))
-        found.push(code);
-    }
-    if (found.length >= 2) {
-      origin = found[0]; destination = found[1];
-      console.log(`Last resort bare codes: ${origin} → ${destination}`);
-    }
-  }
-
-  if (!origin || !destination || origin === destination) return null;
-
-  // ── Extract flight number ─────────────────────────────────────────────────
-  let flightNumber = '';
-  if (airlineCode) {
-    // Escape special regex chars in airline code (e.g. "6E" has a digit prefix)
-    const escaped = airlineCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const fnM = fullText.match(new RegExp(`\\b${escaped}\\s?(\\d{1,4})\\b`, 'i'));
-    if (fnM) flightNumber = airlineCode + fnM[1];
-  }
-  if (!flightNumber) {
-    // Broader pattern: 1-2 uppercase letters or digit+letter + 1-4 digits
-    const allFns = extractAllFlightNumbers(fullText);
-    if (allFns.length > 0) flightNumber = allFns[0];
-  }
-
-  // ── Extract service class ─────────────────────────────────────────────────
-  let serviceClass = 'Economy';
-  if (/\bfirst\s*class\b/i.test(fullText)) serviceClass = 'First';
-  else if (/\bbusiness\s*class\b/i.test(fullText)) serviceClass = 'Business';
-  else if (/\bpremium\s*economy\b/i.test(fullText)) serviceClass = 'Premium Economy';
-
-  // ── Extract date ──────────────────────────────────────────────────────────
-  let flightDate = findDate(fullText);
-  if (!flightDate) {
-    try { flightDate = new Date(dateHeader).toISOString().split('T')[0]; }
-    catch(_) { flightDate = new Date().toISOString().split('T')[0]; }
-  }
-
-  console.log(`Regex fallback: ${origin} → ${destination} (${detectedAirline || 'unknown'})`);
-
-  return [{
-    id: message.id,
-    origin,
-    destination,
-    date: flightDate,
-    flightNumber,
-    airline: detectedAirline,
-    aircraftType: extractAircraftType(fullText),
-    serviceClass,
-    confirmationNumber,
-    snippet: message.snippet?.substring(0, 80) + '...',
-    source: 'regex-fallback',
-  }];
+  return matches(candidate.origin, candidate.destination, candidate.date);
 };

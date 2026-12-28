@@ -14,7 +14,13 @@ i18n
       escapeValue: false,
     },
     backend: {
-      loadPath: '/locales/{{lng}}/translation.json',
+      // served under the site's sub-path on GitHub Pages; the files are named common.json
+      loadPath: `${process.env.PUBLIC_URL}/locales/{{lng}}/{{ns}}.json`,
+    },
+    ns: ['common'],
+    defaultNS: 'common',
+    react: {
+      useSuspense: false,
     },
   });
 

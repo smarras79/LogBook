@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { getPassengerEstimate, getCarbonEstimate } from '../utils/flights';
 import { getAirlineAlliance } from '../utils/airlines';
-import { getContinent } from '../utils/geo';
+import { getContinent, normaliseCountry } from '../utils/geo';
 
 const useFlightStats = (flights) => {
   return useMemo(() => {
@@ -53,7 +53,8 @@ const useFlightStats = (flights) => {
           if (leg.destCountry) countries.push(leg.destCountry);
         });
       }
-      return countries;
+      // "United States" and "USA" are one country
+      return countries.map(normaliseCountry);
     }).filter(Boolean))];
 
     // Calculate unique continents visited
@@ -79,25 +80,32 @@ const useFlightStats = (flights) => {
     }).filter(Boolean))];
 
     // Calculate total personal carbon footprint (per leg for multi-leg trips)
+    // Round trips count twice, exactly like miles and the leaderboard do.
     const totalCarbonKg = flights.reduce((sum, f) => {
+      const rt = f.isRoundTrip ? 2 : 1;
       if (f.legs && f.legs.length > 1) {
         // Multi-leg trip: calculate carbon per leg with its own service class
-        return sum + f.legs.reduce((legSum, leg) => {
+        return sum + rt * f.legs.reduce((legSum, leg) => {
           return legSum + getCarbonEstimate(leg.distance || 0, leg.serviceClass || 'Economy');
         }, 0);
       } else {
         // Single leg trip
-        return sum + getCarbonEstimate(f.distance || 0, f.serviceClass || 'Economy');
+        return sum + rt * getCarbonEstimate(f.distance || 0, f.serviceClass || 'Economy');
       }
     }, 0);
     const totalCarbonTons = (totalCarbonKg / 1000).toFixed(2);
 
     // Calculate total flight emissions (entire aircraft)
     // Using average ~0.14 kg CO2 per passenger-mile * estimated passengers
+    // Summed per leg: each leg has its own aircraft, so "trip distance × passengers
+    // summed over legs" would count every leg several times.
     const totalFlightCarbonKg = flights.reduce((sum, f) => {
-      const passengerCount = f.passengerCount || getPassengerEstimate(f.aircraftType);
-      const flightEmissions = (f.distance || 0) * 0.14 * passengerCount;
-      return sum + flightEmissions;
+      const rt = f.isRoundTrip ? 2 : 1;
+      if (f.legs && f.legs.length > 1) {
+        return sum + rt * f.legs.reduce((legSum, leg) =>
+          legSum + (leg.distance || 0) * 0.14 * getPassengerEstimate(leg.aircraftType), 0);
+      }
+      return sum + rt * (f.distance || 0) * 0.14 * getPassengerEstimate(f.aircraftType);
     }, 0);
     const totalFlightCarbonTons = (totalFlightCarbonKg / 1000).toFixed(1);
 
@@ -209,13 +217,13 @@ const useFlightStats = (flights) => {
         // Multi-leg trip: calculate carbon per leg with its own service class
         f.legs.forEach(leg => {
           const cls = leg.serviceClass || 'Economy';
-          const carbon = getCarbonEstimate(leg.distance || 0, cls);
+          const carbon = getCarbonEstimate(leg.distance || 0, cls) * (f.isRoundTrip ? 2 : 1);
           carbonByClass[cls] = (carbonByClass[cls] || 0) + carbon;
         });
       } else {
         // Single leg trip
         const cls = f.serviceClass || 'Economy';
-        const carbon = getCarbonEstimate(f.distance || 0, cls);
+        const carbon = getCarbonEstimate(f.distance || 0, cls) * (f.isRoundTrip ? 2 : 1);
         carbonByClass[cls] = (carbonByClass[cls] || 0) + carbon;
       }
     });

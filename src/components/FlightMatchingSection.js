@@ -35,14 +35,11 @@ const FlightMatchingSection = ({
               cursor: flightMatchingOptIn && fellowPassengers.length > 0 ? 'pointer' : 'default'
             }}
             onMouseEnter={() => {
-              console.log('Mouse entered banner. Opted in:', flightMatchingOptIn, 'Fellow passengers:', fellowPassengers.length);
               if (flightMatchingOptIn && fellowPassengers.length > 0) {
-                console.log('Showing fellow passengers popup');
                 setShowFellowPassengers(true);
               }
             }}
             onMouseLeave={() => {
-              console.log('Mouse left banner');
               setShowFellowPassengers(false);
             }}
           >
@@ -65,7 +62,7 @@ const FlightMatchingSection = ({
                   position: 'absolute',
                   top: '100%',
                   left: 0,
-                  marginTop: '8px',
+                  marginTop: 0,
                   background: 'white',
                   border: '1px solid #e2e8f0',
                   borderRadius: '12px',

@@ -182,7 +182,7 @@ const AIRPORTS_DATABASE = [
   { code: 'ACC', name: 'Kotoka Intl', city: 'Accra', country: 'Ghana', lat: 5.6052, lon: -0.1668 },
   { code: 'ABV', name: 'Nnamdi Azikiwe Intl', city: 'Abuja', country: 'Nigeria', lat: 9.0068, lon: 7.2632 },
   { code: 'LOS', name: 'Murtala Muhammed', city: 'Lagos', country: 'Nigeria', lat: 6.5774, lon: 3.3212 },
-  { code: 'DKR', name: 'Blaise Diagne Intl', city: 'Dakar', country: 'Senegal', lat: 14.6704, lon: -17.0726 },
+  { code: 'DSS', name: 'Blaise Diagne Intl', city: 'Dakar', country: 'Senegal', lat: 14.6704, lon: -17.0726 },
   { code: 'ABJ', name: 'Félix-Houphouët-Boigny', city: 'Abidjan', country: 'Ivory Coast', lat: 5.2614, lon: -3.9263 },
   { code: 'DAR', name: 'Julius Nyerere Intl', city: 'Dar es Salaam', country: 'Tanzania', lat: -6.8781, lon: 39.2026 },
   { code: 'EBB', name: 'Entebbe Intl', city: 'Entebbe', country: 'Uganda', lat: 0.0424, lon: 32.4435 },

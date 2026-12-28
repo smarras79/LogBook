@@ -46,7 +46,8 @@ const FlightFormModal = ({
                       setActiveAirportField('origin');
                     }}
                     onBlur={() => setTimeout(() => {
-                      if (activeAirportField === 'origin') setAirportSuggestions([]);
+                      // functional update: only close the list if this field is still the active one
+                      setActiveAirportField(cur => (cur === 'origin' ? null : cur));
                     }, 200)}
                     style={{...inputStyle, width: '100%', textAlign: 'center', fontWeight: 'bold'}}
                   />
@@ -138,7 +139,8 @@ const FlightFormModal = ({
                       setActiveAirportField('destination');
                     }}
                     onBlur={() => setTimeout(() => {
-                      if (activeAirportField === 'destination') setAirportSuggestions([]);
+                      // functional update: only close the list if this field is still the active one
+                      setActiveAirportField(cur => (cur === 'destination' ? null : cur));
                     }, 200)}
                     style={{...inputStyle, width: '100%', textAlign: 'center', fontWeight: 'bold'}}
                   />
@@ -254,8 +256,9 @@ const FlightFormModal = ({
                             setActiveAirportField(`via-${idx}`);
                           }}
                           onBlur={() => setTimeout(() => {
-                            if (activeAirportField === `via-${idx}`) setAirportSuggestions([]);
-                          }, 200)}
+                      // functional update: only close the list if this field is still the active one
+                      setActiveAirportField(cur => (cur === `via-${idx}` ? null : cur));
+                    }, 200)}
                           style={{...inputStyle, width: '100%', fontSize: '13px', padding: '10px'}}
                         />
                         {activeAirportField === `via-${idx}` && airportSuggestions.length > 0 && (
@@ -458,13 +461,13 @@ const FlightFormModal = ({
                   />
                   <input
                     placeholder="Flight # (e.g. UA123, AA456)"
-                    value={formData.flightNumber}
+                    value={formData.flightNumber || ''}
                     onChange={e => setFormData({...formData, flightNumber: e.target.value.toUpperCase()})}
                     style={inputStyle}
                   />
                   <input
                     placeholder="Aircraft (e.g. Boeing 737)"
-                    defaultValue=""
+                    value={formData.aircraftType || ''}
                     onChange={e => setFormData({ ...formData, aircraftType: e.target.value })}
                   style={inputStyle}
                   />
@@ -504,7 +507,8 @@ const FlightFormModal = ({
                     <input
                       type="date"
                       required
-                      value={formData.returnDate}
+                      min={formData.date || undefined}
+                      value={formData.returnDate || ''}
                       onChange={e => setFormData({...formData, returnDate: e.target.value})}
                       style={inputStyle}
                     />

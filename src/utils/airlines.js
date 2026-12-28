@@ -65,19 +65,30 @@ export const getAirlineWebsite = (airlineName) => {
   return null;
 };
 
+const stripSuffix = (s) => s.toLowerCase().replace(/\s*\([^)]*\)\s*/g, ' ')
+  .replace(/\b(air ?lines?|airways)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+const isAllianceMember = (airline, member) => {
+  const a = airline.toLowerCase().trim(), m = member.toLowerCase().trim();
+  if (a === m) return true;
+  const ac = stripSuffix(airline), mc = stripSuffix(member);
+  if (!ac || !mc) return false;
+  if (ac === mc) return true;
+  // "Lufthansa Cargo" / "TAP Air Portugal" style: member name followed by more words
+  return mc.length > 3 && (ac.startsWith(mc + ' ') || mc.startsWith(ac + ' ')) && ac.length > 3;
+};
+
 // Get airline alliance
 export const getAirlineAlliance = (airlineName) => {
   if (!airlineName) return null;
 
-  const normalizedName = airlineName.trim().toLowerCase();
+  const name = airlineName.trim();
+  if (name.length < 2) return 'Independent';
 
+  // Whole-name matching only. Substring matching used to put Ryanair in Star
+  // Alliance (contains "ANA") and Aeroflot too (contains "LOT").
   for (const [alliance, members] of Object.entries(AIRLINE_ALLIANCES)) {
-    for (const member of members) {
-      if (normalizedName.includes(member.toLowerCase()) ||
-          member.toLowerCase().includes(normalizedName)) {
-        return alliance;
-      }
-    }
+    if (members.some(member => isAllianceMember(name, member))) return alliance;
   }
 
   return 'Independent';

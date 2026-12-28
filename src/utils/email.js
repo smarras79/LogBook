@@ -1,84 +1,119 @@
-// Email processing utility functions
+// Email processing utility functions.
+// Everything here runs in the user's browser on a Gmail API message object;
+// nothing is sent anywhere.
 
-// Extract raw HTML from email payload (needed for JSON-LD parsing)
-export const extractRawHtml = (payload) => {
-  let html = '';
-
-  const extractHtmlFromParts = (parts) => {
-    if (!parts) return;
-    for (const part of parts) {
-      if (part.parts) {
-        extractHtmlFromParts(part.parts);
-      }
-      if (part.mimeType === 'text/html' && part.body && part.body.data) {
-        try {
-          html += atob(part.body.data.replace(/-/g, '+').replace(/_/g, '/'));
-        } catch (e) { /* decoding failed */ }
-      }
-    }
-  };
-
-  if (payload.parts) {
-    extractHtmlFromParts(payload.parts);
-  } else if (payload.mimeType === 'text/html' && payload.body && payload.body.data) {
+// Decode a base64url string (as returned by the Gmail API) into text.
+// Gmail returns the raw bytes of the part, so the part's charset matters:
+// decoding with atob() alone mangles every non-ASCII character.
+export const decodeBase64Url = (data, charset = 'utf-8') => {
+  if (!data) return '';
+  try {
+    let b64 = data.replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '');
+    while (b64.length % 4) b64 += '=';
+    const binary = atob(b64);
+    if (typeof TextDecoder === 'undefined') return binary;
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    let decoder;
     try {
-      html = atob(payload.body.data.replace(/-/g, '+').replace(/_/g, '/'));
-    } catch (e) { /* decoding failed */ }
+      decoder = new TextDecoder(charset || 'utf-8');
+    } catch (e) {
+      decoder = new TextDecoder('utf-8');
+    }
+    return decoder.decode(bytes);
+  } catch (e) {
+    return '';
   }
-
-  return html;
 };
 
-// Decode email body - extracts plain text content
-export const decodeEmailBody = (payload) => {
-  let plainText = '';
-  let htmlText = '';
+const NAMED_ENTITIES = {
+  nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rarr: '→', larr: '←',
+  harr: '↔', rArr: '⇒', raquo: '»', laquo: '«', rsaquo: '›', lsaquo: '‹', ndash: '–',
+  mdash: '—', minus: '-', middot: '·', bull: '•', hellip: '…', deg: '°', ordm: 'º',
+  ordf: 'ª', euro: '€', pound: '£', copy: '©', reg: '®', trade: '™', ensp: ' ', emsp: ' ',
+  thinsp: ' ', zwnj: '', zwj: '', shy: '', lrm: '', rlm: '',
+  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', agrave: 'à', egrave: 'è',
+  igrave: 'ì', ograve: 'ò', ugrave: 'ù', acirc: 'â', ecirc: 'ê', icirc: 'î', ocirc: 'ô',
+  ucirc: 'û', atilde: 'ã', otilde: 'õ', ntilde: 'ñ', ccedil: 'ç', auml: 'ä', euml: 'ë',
+  iuml: 'ï', ouml: 'ö', uuml: 'ü', szlig: 'ß', Aacute: 'Á', Eacute: 'É', Iacute: 'Í',
+  Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', Ccedil: 'Ç', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü',
+};
 
-  const extractFromParts = (parts) => {
-    if (!parts) return;
-    for (const part of parts) {
-      if (part.parts) {
-        extractFromParts(part.parts);
-      }
-      if (part.body && part.body.data) {
-        try {
-          const decoded = atob(part.body.data.replace(/-/g, '+').replace(/_/g, '/'));
-          if (part.mimeType === 'text/plain') {
-            plainText += decoded + ' ';
-          } else if (part.mimeType === 'text/html') {
-            // Strip HTML tags but preserve text
-            htmlText += decoded
-              .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-              .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-              .replace(/<[^>]+>/g, ' ')
-              .replace(/&nbsp;/g, ' ')
-              .replace(/&amp;/g, '&')
-              .replace(/&lt;/g, '<')
-              .replace(/&gt;/g, '>')
-              .replace(/&#(\d+);/g, (m, code) => String.fromCharCode(code))
-              + ' ';
-          }
-        } catch (e) { /* decoding failed */ }
-      }
+const fromCodePoint = (n) => {
+  if (!Number.isFinite(n) || n <= 0 || n > 0x10ffff) return ' ';
+  try { return String.fromCodePoint(n); } catch (e) { return ' '; }
+};
+
+export const decodeHtmlEntities = (text) =>
+  (text || '')
+    .replace(/&#x([0-9a-f]+);?/gi, (m, hex) => fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (m, dec) => fromCodePoint(parseInt(dec, 10)))
+    .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, name) =>
+      Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : m);
+
+// Convert an HTML email body to plain text, keeping cells/rows/blocks apart so
+// that "JFK" and "LAX" in neighbouring table cells do not fuse into one word.
+export const htmlToText = (html) =>
+  decodeHtmlEntities(
+    (html || '')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<(style|script|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  )
+    // zero-width and bidi control characters used as preheader padding
+    .replace(/[\u200b-\u200f\u2060\ufeff\u034f\u00ad]/g, '')
+    .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const headerValue = (part, name) => {
+  const h = (part.headers || []).find(x => (x.name || '').toLowerCase() === name);
+  return h ? h.value || '' : '';
+};
+
+const charsetOf = (part) => {
+  const m = /charset\s*=\s*"?([^";\s]+)/i.exec(headerValue(part, 'content-type'));
+  return m ? m[1] : 'utf-8';
+};
+
+// Attachments are never read: only inline text/plain and text/html bodies.
+const isAttachment = (part) =>
+  Boolean(part.filename) || /attachment/i.test(headerValue(part, 'content-disposition'));
+
+const collectBodies = (payload) => {
+  const out = { html: [], plain: [] };
+  const walk = (part, depth) => {
+    if (!part || depth > 12) return;
+    if (!isAttachment(part) && part.body && part.body.data) {
+      if (part.mimeType === 'text/html') out.html.push(decodeBase64Url(part.body.data, charsetOf(part)));
+      else if (part.mimeType === 'text/plain') out.plain.push(decodeBase64Url(part.body.data, charsetOf(part)));
     }
+    (part.parts || []).forEach(p => walk(p, depth + 1));
   };
+  walk(payload || {}, 0);
+  return out;
+};
 
-  if (payload.parts) {
-    extractFromParts(payload.parts);
-  } else if (payload.body && payload.body.data) {
-    try {
-      const decoded = atob(payload.body.data.replace(/-/g, '+').replace(/_/g, '/'));
-      if (payload.mimeType === 'text/html') {
-        htmlText = decoded
-          .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-          .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/&nbsp;/g, ' ');
-      } else {
-        plainText = decoded;
-      }
-    } catch (e) { /* decoding failed */ }
-  }
+// Extract raw HTML from email payload (needed for JSON-LD parsing)
+export const extractRawHtml = (payload) => collectBodies(payload).html.join('\n');
 
-  return (plainText + ' ' + htmlText).replace(/\s+/g, ' ').trim();
+// Returns the text of the HTML alternative and of the plain-text alternative
+// separately. They describe the same content, so callers should parse one or
+// the other, never both glued together.
+export const extractEmailTexts = (payload) => {
+  const { html, plain } = collectBodies(payload);
+  return {
+    htmlText: htmlToText(html.join('\n')),
+    plainText: plain.join('\n')
+      .replace(/[\u200b-\u200f\u2060\ufeff\u034f\u00ad]/g, '')
+      .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  };
+};
+
+// Decode email body to a single text (HTML alternative preferred).
+export const decodeEmailBody = (payload) => {
+  const { htmlText, plainText } = extractEmailTexts(payload);
+  return htmlText || plainText;
 };

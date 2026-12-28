@@ -19,7 +19,13 @@ const fmt = (n, digits = 0) =>
 
 const fmtDate = (iso) => {
   if (!iso) return '—';
-  try { return new Date(iso).toLocaleDateString(); } catch { return '—'; }
+  try {
+    // A bare date ("2025-03-01") is a calendar day, not midnight UTC — otherwise
+    // it shows as the previous day west of Greenwich.
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+    const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(iso);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+  } catch { return '—'; }
 };
 
 const pill = (label, color) => (
@@ -149,7 +155,7 @@ const AdminDashboard = ({ authUser, onClose }) => {
   const handleBlock = (uid, currentlyBlocked) => {
     const action = currentlyBlocked ? 'unblock' : 'block';
     setConfirm({
-      message: `Are you sure you want to ${action} this user? ${!currentlyBlocked ? 'They will be signed out immediately.' : ''}`,
+      message: `Are you sure you want to ${action} this user? ${!currentlyBlocked ? 'They will be signed out the next time they open the app.' : ''}`,
       onConfirm: async () => {
         setConfirm(null);
         setActionLoading(uid);
@@ -171,7 +177,7 @@ const AdminDashboard = ({ authUser, onClose }) => {
 
   const handleDelete = (uid, email) => {
     setConfirm({
-      message: `Permanently delete user "${email}"? This will remove all their Firestore data. Firebase Auth account will remain but the user cannot use the app. This action cannot be undone.`,
+      message: `Permanently delete the logbook of "${email}"? All their flights and their leaderboard entry are removed and cannot be recovered. Their sign-in account is not deleted: if they sign in again they start with an empty logbook (to keep someone out, block them instead).`,
       onConfirm: async () => {
         setConfirm(null);
         setActionLoading(uid);
@@ -288,7 +294,13 @@ const AdminDashboard = ({ authUser, onClose }) => {
       u.isAdmin ? 'yes' : 'no',
       u.contestOptIn ? 'yes' : 'no'
     ]);
-    const csv = [header, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    // Nicknames are user-chosen: neutralise spreadsheet formulas (=, +, -, @).
+    const cell = (v) => {
+      let text = String(v);
+      if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(text)) text = "'" + text;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const csv = [header, ...rows].map(r => r.map(cell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

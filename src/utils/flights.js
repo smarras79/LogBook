@@ -1,4 +1,6 @@
 // Flight-related utility functions
+import { findAirport, normaliseAirportCode } from '../data/airportLookup';
+import { normaliseCountry } from './geo';
 
 // Landmark detection version - increment when detection logic improves
 export const LANDMARK_DETECTION_VERSION = 4; // v2: Added 100mi buffer, consecutive hits, more seas
@@ -15,7 +17,11 @@ export const ensureUniqueIds = (arr) => {
   let changed = false;
 
   const fixed = arr.map(f => {
-    let id = f.id || generateId();
+    let id = f.id;
+    if (!id) {
+      id = generateId();
+      changed = true;
+    }
     if (seen.has(id)) {
       id = generateId();
       changed = true;
@@ -26,6 +32,30 @@ export const ensureUniqueIds = (arr) => {
 
   return { fixed, changed };
 };
+
+// Fields that older versions of the Gmail import copied into saved flights.
+// They are not needed by the logbook and must not be kept: a snippet of the
+// email, the booking reference, and parser bookkeeping.
+const IMPORT_LEFTOVER_FIELDS = ['snippet', 'confirmationNumber', 'source', 'confidence', 'dateSource',
+  'alreadyLogged', 'outboundFlight', 'returnFlight'];
+
+export const stripImportLeftovers = (arr) => {
+  let changed = false;
+  const flights = arr.map(f => {
+    if (!IMPORT_LEFTOVER_FIELDS.some(k => k in f)) return f;
+    changed = true;
+    const copy = { ...f };
+    IMPORT_LEFTOVER_FIELDS.forEach(k => { delete copy[k]; });
+    return copy;
+  });
+  return { flights, changed };
+};
+
+// Document id of a flight in the shared (opt-in) flight registry; '' if it cannot be shared.
+export const registryKey = (flight) =>
+  flight && flight.flightNumber && flight.date
+    ? `${flight.flightNumber}_${flight.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+    : '';
 
 // Get FlightRadar24 URL for a flight number
 export const getFlightRadar24Url = (flightNumber, date) => {
@@ -47,8 +77,11 @@ export const flightNeedsLandmarkRefresh = (flight) => {
 
 // Check if a flight could have landmarks added
 export const flightCouldHaveLandmarks = (flight) => {
-  // Flight doesn't have landmarks at all, or has empty array
-  return !flight.featuresCrossed || flight.featuresCrossed.length === 0;
+  // No landmarks yet AND the current detection has not already looked at it.
+  // (Without the version check a route that genuinely crosses nothing, such as
+  // CDG–FRA, was re-scanned on every run and the banner never went away.)
+  const none = !flight.featuresCrossed || flight.featuresCrossed.length === 0;
+  return none && (flight.landmarkVersion || 0) < LANDMARK_DETECTION_VERSION;
 };
 
 // Get flights that could benefit from landmark refresh
@@ -69,8 +102,9 @@ export const getPassengerEstimate = (aircraftType) => {
   else if (type.includes("747")) capacity = 416;
   else if (type.includes("777") || type.includes("350")) capacity = 350;
   else if (type.includes("787") || type.includes("330")) capacity = 250;
+  else if (type.includes("340")) capacity = 290;
   else if (type.includes("767")) capacity = 220;
-  else if (type.includes("CRJ") || type.includes("ERJ") || type.includes("EMB")) capacity = 70;
+  else if (/CRJ|ERJ|EMB|ATR|DASH|DHC|Q400|\bE-?(1[79][05])\b/.test(type)) capacity = 80;
   return Math.round(capacity * 0.82);
 };
 
@@ -104,8 +138,14 @@ export const calculateUserStats = (userFlights) => {
     return count + (baseCount * multiplier);
   }, 0);
 
-  const uniqueCountries = [...new Set(userFlights.flatMap(f => [f.originCountry, f.destCountry].filter(Boolean)))].length;
-  const uniqueAirports = [...new Set(userFlights.flatMap(f => [f.origin, f.destination]))].length;
+  // Include the stops of multi-leg trips, as the personal dashboard does.
+  const legsOf = (f) => (Array.isArray(f.legs) ? f.legs : []);
+  const uniqueCountries = [...new Set(userFlights.flatMap(f => [
+    f.originCountry, f.destCountry, ...legsOf(f).flatMap(l => [l.originCountry, l.destCountry]),
+  ]).filter(Boolean).map(normaliseCountry))].length;
+  const uniqueAirports = [...new Set(userFlights.flatMap(f => [
+    f.origin, f.destination, ...legsOf(f).flatMap(l => [l.origin, l.destination]),
+  ]).filter(Boolean))].length;
 
   // Calculate CO2 emissions (round trips = 2x emissions)
   const classMultipliers = { 'Economy': 1.0, 'Premium Economy': 1.5, 'Business': 2.5, 'First': 4.0 };
@@ -130,36 +170,22 @@ export const calculateUserStats = (userFlights) => {
   };
 };
 
-// Fetch airport data from local database or OpenFlights API fallback
+// Resolve an airport by IATA (3-letter) or ICAO (4-letter) code.
+// The curated local list is checked first, then the complete bundled table
+// (≈7,700 airports). Nothing is downloaded from third parties at save time.
 export const fetchAirportData = async (AIRPORTS_DATABASE, code) => {
-    const cleanCode = code.trim().toUpperCase();
-    const local = AIRPORTS_DATABASE.find(a => a.code === cleanCode);
-    if (local) return local;
-
-    try {
-      const response = await fetch(`https://raw.githubusercontent.com/jpatokal/openflights/master/data/airports.dat`);
-      const text = await response.text();
-      const rows = text.split('\n');
-      for (let row of rows) {
-        if (row.includes(`"${cleanCode}"`)) {
-          const parts = row.split(',');
-          // Robust check for lat/lon parsing
-          const lat = parseFloat(parts[parts.length - 8]);
-          const lon = parseFloat(parts[parts.length - 7]);
-          // Get country from parts[3] (format: ID, Name, City, Country, IATA, ICAO, Lat, Lon, ...)
-          const country = parts[3] ? parts[3].replace(/"/g, '') : '';
-
-          if (!isNaN(lat) && !isNaN(lon)) {
-              return {
-                code: cleanCode,
-                city: parts[2].replace(/"/g, ''),
-                country: country,
-                lat: lat,
-                lon: lon
-              };
-          }
-        }
-      }
-    } catch (e) { console.error(e); }
-    return null;
+  const cleanCode = normaliseAirportCode(code);
+  if (!cleanCode) return null;
+  const local = AIRPORTS_DATABASE.find(a => a.code === cleanCode);
+  if (local) return local;
+  try {
+    const found = await findAirport(cleanCode);
+    if (found) {
+      // Prefer the curated entry when an ICAO code maps to an airport we know.
+      return AIRPORTS_DATABASE.find(a => a.code === found.code) || found;
+    }
+  } catch (e) {
+    console.error('Airport table failed to load', e);
+  }
+  return null;
 };

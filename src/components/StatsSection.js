@@ -74,12 +74,10 @@ function StatsSection({
   sortedClasses, sortedCarbonByClass, paymentStats, groupedFlights
 }) {
   const [statsExpanded, setStatsExpanded] = useState(() => {
-    const saved = localStorage.getItem('statsExpanded');
-    return saved !== null ? JSON.parse(saved) : true;
+    return readStored('statsExpanded', true);
   });
   const [chartsExpanded, setChartsExpanded] = useState(() => {
-    const saved = localStorage.getItem('chartsExpanded');
-    return saved !== null ? JSON.parse(saved) : true;
+    return readStored('chartsExpanded', true);
   });
   const [visibleStats, setVisibleStats] = useState(() => {
     const defaults = {
@@ -87,9 +85,8 @@ function StatsSection({
       continents: true, airports: true, co2: true, alliance: true,
       moon: true, world: true, passengers: true, money: true, milesSpent: true
     };
-    const saved = localStorage.getItem('visibleStats');
-    if (saved) return { ...defaults, ...JSON.parse(saved) };
-    return defaults;
+    const saved = readStored('visibleStats', null);
+    return saved && typeof saved === 'object' ? { ...defaults, ...saved } : defaults;
   });
   const [showStatsSettings, setShowStatsSettings] = useState(false);
   const [showAllAircraft, setShowAllAircraft] = useState(false);
@@ -383,7 +380,7 @@ function StatsSection({
                     <div key={name} style={{ marginBottom: '15px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}><span>{name}</span><span>{count} flight{count > 1 ? 's' : ''}</span></div>
                       <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
-                        <div style={{ height: '100%', background: '#4285F4', borderRadius: '4px', width: `${(count/totalFlightLegs)*100}%` }} />
+                        <div style={{ height: '100%', background: '#4285F4', borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
                       </div>
                     </div>
                   ))}
@@ -421,7 +418,7 @@ function StatsSection({
                         <span>{shortName(root)}</span><span>{total} flight{total !== 1 ? 's' : ''}</span>
                       </div>
                       <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
-                        <div style={{ height: '100%', background: '#f97316', borderRadius: '4px', width: `${(total/flights.length)*100}%` }} />
+                        <div style={{ height: '100%', background: '#f97316', borderRadius: '4px', width: `${Math.min(100, (total/flights.length)*100 || 0)}%` }} />
                       </div>
                     </div>
                   ))}
@@ -435,7 +432,7 @@ function StatsSection({
                         <span style={{ fontWeight: '600' }}>{mfrTotal} flight{mfrTotal !== 1 ? 's' : ''}</span>
                       </div>
                       <div style={{ height: '8px', background: '#eee', borderRadius: '4px', marginBottom: '12px' }}>
-                        <div style={{ height: '100%', background: '#ea580c', borderRadius: '4px', width: `${(mfrTotal/flights.length)*100}%` }} />
+                        <div style={{ height: '100%', background: '#ea580c', borderRadius: '4px', width: `${Math.min(100, (mfrTotal/flights.length)*100 || 0)}%` }} />
                       </div>
 
                       {/* Families within manufacturer */}
@@ -449,7 +446,7 @@ function StatsSection({
                                 <span>{shortName(name)}</span><span>{count} flight{count !== 1 ? 's' : ''}</span>
                               </div>
                               <div style={{ height: '6px', background: '#eee', borderRadius: '3px' }}>
-                                <div style={{ height: '100%', background: '#f97316', borderRadius: '3px', width: `${(count/flights.length)*100}%` }} />
+                                <div style={{ height: '100%', background: '#f97316', borderRadius: '3px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
                               </div>
                             </div>
                           );
@@ -461,7 +458,7 @@ function StatsSection({
                               <span>{shortName(root)}</span><span>{fTotal} flight{fTotal !== 1 ? 's' : ''}</span>
                             </div>
                             <div style={{ height: '6px', background: '#eee', borderRadius: '3px', marginBottom: '8px' }}>
-                              <div style={{ height: '100%', background: '#f97316', borderRadius: '3px', width: `${(fTotal/flights.length)*100}%` }} />
+                              <div style={{ height: '100%', background: '#f97316', borderRadius: '3px', width: `${Math.min(100, (fTotal/flights.length)*100 || 0)}%` }} />
                             </div>
                             {/* Variants */}
                             {variants.map(([vName, vCount]) => (
@@ -472,7 +469,7 @@ function StatsSection({
                                     <span>{shortName(vName)}</span><span>{vCount} flight{vCount !== 1 ? 's' : ''}</span>
                                   </div>
                                   <div style={{ height: '4px', background: '#eee', borderRadius: '2px' }}>
-                                    <div style={{ height: '100%', background: '#fdba74', borderRadius: '2px', width: `${(vCount/flights.length)*100}%` }} />
+                                    <div style={{ height: '100%', background: '#fdba74', borderRadius: '2px', width: `${Math.min(100, (vCount/flights.length)*100 || 0)}%` }} />
                                   </div>
                                 </div>
                               </div>
@@ -505,7 +502,7 @@ function StatsSection({
                           <span>{count} flight{count > 1 ? 's' : ''}</span>
                         </div>
                         <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
-                          <div style={{ height: '100%', background: barColor, borderRadius: '4px', width: `${(count/totalFlightLegs)*100}%` }} />
+                          <div style={{ height: '100%', background: barColor, borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
                         </div>
                       </div>
                     );
@@ -565,7 +562,7 @@ function StatsSection({
                       height: '100%',
                       background: style.color,
                       borderRadius: '4px',
-                      width: `${(count/totalFlightsWithAirlines)*100}%`
+                      width: `${Math.min(100, (count/totalFlightsWithAirlines)*100 || 0)}%`
                     }} />
                   </div>
 
@@ -705,7 +702,7 @@ function StatsSection({
                   <div key={name} style={{ marginBottom: '15px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}><span>{name}</span><span>{count} times</span></div>
                     <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
-                      <div style={{ height: '100%', background: '#008080', borderRadius: '4px', width: `${(count/flights.length)*100}%` }} />
+                      <div style={{ height: '100%', background: '#008080', borderRadius: '4px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
                     </div>
                   </div>
                 ))}
@@ -788,7 +785,7 @@ function StatsSection({
                     <span>{(carbonKg / 1000).toFixed(2)}t ({Math.round(carbonKg / totalCarbonKg * 100)}%)</span>
                   </div>
                   <div style={{ height: '6px', background: '#fecaca', borderRadius: '3px' }}>
-                    <div style={{ height: '100%', background: barColor, borderRadius: '3px', width: `${(carbonKg/totalCarbonKg)*100}%` }} />
+                    <div style={{ height: '100%', background: barColor, borderRadius: '3px', width: `${Math.min(100, (carbonKg/totalCarbonKg)*100 || 0)}%` }} />
                   </div>
                 </div>
               );
@@ -806,5 +803,15 @@ function StatsSection({
     </>
   );
 }
+
+// Settings saved in the browser; a corrupt value must not break the page.
+const readStored = (key, fallback) => {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved !== null ? JSON.parse(saved) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+};
 
 export default StatsSection;

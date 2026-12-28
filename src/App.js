@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Plane, Plus, Trash2, Edit2, X, Copy,
-  Globe, BarChart3, Trophy, Loader2, Mail, Check, AlertCircle, Users, Map, Mountain, CloudRain,
-  LogIn, LogOut, User, Eye, EyeOff, DollarSign, CreditCard, ArrowLeftRight,
-  ChevronDown, ChevronUp, Settings, Flag, MapPin, Moon, Heart, MessageCircle, Shield
+  Edit2, Trophy, Loader2, Mail, Check, AlertCircle, Users, Map, Mountain,
+  LogIn, LogOut, User, Shield
 } from 'lucide-react';
 // Firebase imports
 import {
@@ -21,20 +19,18 @@ import {
   onSnapshot,
   collection,
   getDocs,
-  arrayUnion
+  arrayUnion,
+  runTransaction
 } from 'firebase/firestore';
 
 // App modules
-import { auth, db, googleProvider, GOOGLE_CLIENT_ID, GOOGLE_API_KEY, DISCOVERY_DOCS, SCOPES } from './config/firebase';
+import { auth, db, googleProvider, GOOGLE_CLIENT_ID, GOOGLE_API_KEY, SCOPES } from './config/firebase';
 import AIRPORTS_DATABASE from './data/airports';
-import { ALLIANCE_STYLES, ALLIANCE_MEMBERS_DISPLAY } from './data/airlines';
 import { getContinent, calculateDistance } from './utils/geo';
-import { isAirlineMatch, getAirlineWebsite, getAirlineAlliance } from './utils/airlines';
-import { LANDMARK_DETECTION_VERSION, generateId, ensureUniqueIds, getFlightRadar24Url, getFlightsNeedingLandmarkRefresh, getFlightsForLandmarkAddition, getPassengerEstimate, getCarbonEstimate, calculateUserStats, fetchAirportData } from './utils/flights';
+import { LANDMARK_DETECTION_VERSION, generateId, ensureUniqueIds, stripImportLeftovers, registryKey, getFlightsNeedingLandmarkRefresh, getFlightsForLandmarkAddition, getPassengerEstimate, calculateUserStats, fetchAirportData } from './utils/flights';
 import { detectLandmarksHybrid } from './services/landmarkService';
-import { extractFlightInfo } from './services/gmailParsingService';
-import { formatDate } from './utils/formatters';
-import { statCard, statVal, statLbl, inputStyle, modalOverlay, modalContent } from './styles/constants';
+import { scanGmailForFlights, toSavableFlight, GmailScanError } from './services/gmailImportService';
+import GmailDateRangeModal from './components/GmailDateRangeModal';
 import useFlightStats from './hooks/useFlightStats';
 import LandingPage from './components/LandingPage';
 import LeaderboardModal from './components/LeaderboardModal';
@@ -56,7 +52,6 @@ const INITIAL_ADMIN_EMAIL = 'simone.marras@gmail.com';
 
 
 const FlightTracker = () => {
-  const [user, setUser] = useState(null);
   const [authUser, setAuthUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -75,11 +70,6 @@ const FlightTracker = () => {
       return localStorage.getItem('landmarkRefreshDismissed') === 'true';
   });
   
-  // Store setImporting in window so error callbacks can access it
-  useEffect(() => {
-    window._setGmailImporting = setImporting;
-    return () => { window._setGmailImporting = null; };
-  }, []);
   const [suggestedFlights, setSuggestedFlights] = useState([]);
   
   // Contest opt-in state
@@ -117,14 +107,16 @@ const FlightTracker = () => {
     show: false,
     phase: 'searching', // 'searching' | 'processing'
     currentQuery: 0,
-    totalQueries: 9,
+    totalQueries: 1,
     currentEmail: 0,
     totalEmails: 0,
     foundFlights: 0,
     currentQueryText: ''
   });
-  const [gapiInited, setGapiInited] = useState(false);
-  const [tokenClient, setTokenClient] = useState(null);
+  const [showGmailRange, setShowGmailRange] = useState(false);
+  const [importSummary, setImportSummary] = useState(null);
+  const gmailAuthTimeoutRef = useRef(null);
+  const gmailScanAbortRef = useRef(null);
   const [editingFlight, setEditingFlight] = useState(null);
   const [isVerifying, setIsVerifying] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -133,18 +125,6 @@ const FlightTracker = () => {
   // Database reprocessing state
   const [isReprocessing, setIsReprocessing] = useState(false);
   const [reprocessProgress, setReprocessProgress] = useState({ current: 0, total: 0 });
-
-  // Gmail date range defaults (3 years ago to today)
-  const getDefaultFromDate = () => {
-    const date = new Date();
-    date.setFullYear(date.getFullYear() - 3);
-    return date.toISOString().split('T')[0];
-  };
-  const getDefaultToDate = () => {
-    return new Date().toISOString().split('T')[0];
-  };
-  const gmailDateFrom = getDefaultFromDate();
-  const gmailDateTo = getDefaultToDate();
 
   const geocoder = useRef(null);
 
@@ -190,76 +170,116 @@ const FlightTracker = () => {
   const chatPollRef = useRef(null);
   const chatMessagesEndRef = useRef(null);
 
+  // ── Flight persistence ───────────────────────────────────────────────────
+  // flightsRef always holds the latest list (state updates are asynchronous, and
+  // several flights can be added back-to-back during an import).
+  const flightsRef = useRef([]);
+  const currentUidRef = useRef(null);       // uid whose flights are loaded; null while signed out/loading
+  const saveStateRef = useRef({ saving: false });
+  const lastSavedRef = useRef(null);
+  const [saveError, setSaveError] = useState('');
+
+  const commitFlights = (next) => {
+    flightsRef.current = next;
+    setFlights(next);
+    try { localStorage.setItem('flights-data', JSON.stringify(next)); } catch (e) { /* storage full or blocked */ }
+  };
+
+  // Write the latest flights to Firestore. If more changes arrive while a write
+  // is in flight they are written right after it, so no change is ever dropped.
+  const flushFlights = async (uid) => {
+    const state = saveStateRef.current;
+    if (state.saving) return;
+    state.saving = true;
+    try {
+      while (currentUidRef.current === uid && lastSavedRef.current !== flightsRef.current) {
+        const toSave = flightsRef.current;
+        await updateDoc(doc(db, 'users', uid), { flights: toSave });
+        if (currentUidRef.current !== uid) break;
+        lastSavedRef.current = toSave;
+        setSaveError('');
+      }
+    } catch (error) {
+      console.error('Error saving flights:', error.code || error.message);
+      setSaveError(
+        /exceeds the maximum allowed size|invalid-argument/i.test(`${error.code} ${error.message}`)
+          ? 'Your logbook has grown too large to save in one piece. Your latest change was not saved online.'
+          : 'Your latest change could not be saved online. Check your connection — it will be retried on your next change.'
+      );
+    } finally {
+      state.saving = false;
+    }
+  };
+
   // Firebase Auth State Listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      // Stop any in-flight save from touching the previous account.
+      currentUidRef.current = null;
       setAuthLoading(true);
-      if (firebaseUser) {
-        // Load user's flights from Firestore
-        const userDocRef = doc(db, 'users', firebaseUser.uid);
-        const userDoc = await getDoc(userDocRef);
-        if (userDoc.exists()) {
-          const data = userDoc.data();
+      try {
+        if (firebaseUser) {
+          // Load user's flights from Firestore
+          const userDocRef = doc(db, 'users', firebaseUser.uid);
+          const userDoc = await getDoc(userDocRef);
+          let loadedFlights = [];
+          if (userDoc.exists()) {
+            const data = userDoc.data();
 
-          // Block check: sign out immediately if blocked
-          if (data.blocked) {
-            await signOut(auth);
-            setAuthError('Your account has been suspended. Please contact the administrator.');
-            setAuthMode('login');
-            setShowAuthModal(true);
-            setAuthLoading(false);
-            return;
-          }
+            // Block check: sign out immediately if blocked
+            if (data.blocked) {
+              await signOut(auth);
+              setAuthError('Your account has been suspended. Please contact the administrator.');
+              setAuthMode('login');
+              setShowAuthModal(true);
+              return;
+            }
 
-	    const sourceFlights = data.flights || [];
-	    const { fixed, changed } = ensureUniqueIds(sourceFlights);
-	    setFlights(fixed);
-            // Sync localStorage so the save function always has the correct base list
-            try { localStorage.setItem('flights-data', JSON.stringify(fixed)); } catch (e) {}
+            const { fixed, changed } = ensureUniqueIds((data.flights || []).filter(Boolean));
+            const { flights: cleaned, changed: scrubbed } = stripImportLeftovers(fixed);
+            loadedFlights = cleaned;
             setContestOptIn(data.contestOptIn || false);
             setFlightMatchingOptIn(data.flightMatchingOptIn || false);
             setNickname(data.nickname || '');
             setFavoritePassengers(data.favoritePassengers || []);
 
             // Auto-grant admin to primary admin if not already set
-            const shouldBeAdmin = data.isAdmin || firebaseUser.email === INITIAL_ADMIN_EMAIL;
+            const shouldBeAdmin = data.isAdmin === true || firebaseUser.email === INITIAL_ADMIN_EMAIL;
             setIsAdmin(shouldBeAdmin);
             const updates = {};
             if (shouldBeAdmin && !data.isAdmin) updates.isAdmin = true;
             // Backfill email if missing (existing accounts pre-date this field)
             if (!data.email && firebaseUser.email) updates.email = firebaseUser.email;
+            if (changed || scrubbed) updates.flights = loadedFlights;
             if (Object.keys(updates).length > 0) {
-              try { await updateDoc(userDocRef, updates); } catch (e) {}
+              try { await updateDoc(userDocRef, updates); } catch (e) { console.error('Profile update failed', e.code); }
             }
-
-	    if (changed) {
-		try {
-		    await updateDoc(userDocRef, { flights: fixed });
-		} catch (e) {
-		    console.error('Failed to persist ID migration', e);
-		}
-	    }
+          } else {
+            // Create user document — auto-seed admin for the primary admin email
+            const isInitialAdmin = firebaseUser.email === INITIAL_ADMIN_EMAIL;
+            await setDoc(userDocRef, {
+              flights: [],
+              email: firebaseUser.email || '',
+              createdAt: new Date().toISOString(),
+              contestOptIn: false,
+              flightMatchingOptIn: false,
+              nickname: '',
+              isAdmin: isInitialAdmin,
+              blocked: false
+            });
+            setIsAdmin(isInitialAdmin);
+            setContestOptIn(false);
+            setFlightMatchingOptIn(false);
+            setNickname('');
+            setFavoritePassengers([]);
+          }
+          // What we just loaded is what Firestore holds: nothing to save yet.
+          lastSavedRef.current = loadedFlights;
+          commitFlights(loadedFlights);
+          currentUidRef.current = firebaseUser.uid;
+          setSaveError('');
+          setAuthUser(firebaseUser);
         } else {
-          // Create user document — auto-seed admin for the primary admin email
-          const isInitialAdmin = firebaseUser.email === INITIAL_ADMIN_EMAIL;
-          await setDoc(userDocRef, {
-            flights: [],
-            email: firebaseUser.email || '',
-            createdAt: new Date().toISOString(),
-            contestOptIn: false,
-            flightMatchingOptIn: false,
-            nickname: '',
-            isAdmin: isInitialAdmin,
-            blocked: false
-          });
-          setIsAdmin(isInitialAdmin);
-          setFlights([]);
-          setContestOptIn(false);
-          setFlightMatchingOptIn(false);
-          setNickname('');
-        }
-        setAuthUser(firebaseUser);
-      } else {
           setAuthUser(null);
           setIsAdmin(false);
           setContestOptIn(false);
@@ -269,48 +289,41 @@ const FlightTracker = () => {
           setChatOpen(false);
           setChatPartner(null);
           setChatMessages([]);
+          setFlightMatches({});
+          setFellowPassengers([]);
+          setSuggestedFlights([]);
+          setShowImport(false);
           // User logged out — clear flights and stale localStorage cache
+          flightsRef.current = [];
+          lastSavedRef.current = null;
           setFlights([]);
           try { localStorage.removeItem('flights-data'); } catch (e) {}
+        }
+      } catch (error) {
+        // Never leave the app stuck on the loading spinner, and never treat a
+        // failed load as "this account has no flights".
+        console.error('Could not load your logbook:', error.code || error.message);
+        setAuthUser(null);
+        flightsRef.current = [];
+        setFlights([]);
+        setAuthError('Could not load your logbook. Please check your connection and sign in again.');
+        setAuthMode('login');
+        setShowAuthModal(true);
+        try { await signOut(auth); } catch (e) { /* ignore */ }
+      } finally {
+        setAuthLoading(false);
       }
-	setAuthLoading(false);
     });
 
     return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Save flights to Firestore when they change (for authenticated users)
-  // CRITICAL: Use a ref to track if we're in the middle of loading to prevent race conditions
-  const isSavingRef = useRef(false);
-  
+  // Save flights to Firestore whenever they change (signed-in users only).
   useEffect(() => {
-    // Don't save if we're still loading or if we're already saving
-    if (authLoading || isSavingRef.current) {
-      console.log('⏸️ Skipping save - authLoading:', authLoading, 'isSaving:', isSavingRef.current);
-      return;
-    }
-    
-    if (authUser) {
-      isSavingRef.current = true;
-      const userDocRef = doc(db, 'users', authUser.uid);
-      console.log('💾 Saving flights to Firestore:', flights.length, 'flights');
-      
-      updateDoc(userDocRef, { flights: flights })
-        .then(() => {
-          console.log('✓ Flights saved successfully to Firestore');
-          isSavingRef.current = false;
-        })
-        .catch((error) => {
-          console.error('❌ Error saving flights to Firestore:', error);
-          console.error('Error code:', error.code);
-          console.error('Error message:', error.message);
-          isSavingRef.current = false;
-        });
-    } else if (!authUser) {
-      // Save to localStorage for non-authenticated users
-      console.log('💾 Saving flights to localStorage:', flights.length, 'flights');
-      localStorage.setItem('flights-data', JSON.stringify(flights));
-    }
+    if (authLoading || !authUser) return;
+    flushFlights(authUser.uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flights, authUser, authLoading]);
 
 
@@ -323,8 +336,7 @@ const FlightTracker = () => {
         const publicStatsRef = doc(db, 'publicStats', authUser.uid);
         try {
           await setDoc(publicStatsRef, {
-            displayName: nickname || authUser.displayName || authUser.email?.split('@')[0] || 'Anonymous Flyer',
-            email: authUser.email,
+            displayName: nickname || authUser.displayName || 'Anonymous Flyer',
             ...stats,
             updatedAt: new Date().toISOString()
           });
@@ -353,8 +365,7 @@ const FlightTracker = () => {
         // Add stats to public collection
         const stats = calculateUserStats(flights);
         await setDoc(publicStatsRef, {
-          displayName: nickname || authUser.displayName || authUser.email?.split('@')[0] || 'Anonymous Flyer',
-          email: authUser.email,
+          displayName: nickname || authUser.displayName || 'Anonymous Flyer',
           ...stats,
           updatedAt: new Date().toISOString()
         });
@@ -374,80 +385,66 @@ const FlightTracker = () => {
     }
   };
 
+  // ── Shared flight registry (opt-in "fellow passengers") ──────────────────
+  const joinFlightRegistry = async (flight) => {
+    const key = registryKey(flight);
+    if (!authUser || !key) return;
+    const ref = doc(db, 'flightRegistry', key);
+    const entry = {
+      uid: authUser.uid,
+      nickname: nickname || authUser.displayName || 'Anonymous',
+      addedAt: new Date().toISOString()
+    };
+    // Transaction: two travellers registering at the same moment must both end up listed.
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        tx.set(ref, { flightNumber: flight.flightNumber, date: flight.date, passengers: [entry] });
+        return;
+      }
+      const existing = snap.data().passengers || [];
+      if (!existing.some(p => p.uid === authUser.uid)) tx.update(ref, { passengers: [...existing, entry] });
+    });
+  };
+
+  const leaveFlightRegistry = async (flight) => {
+    const key = registryKey(flight);
+    if (!authUser || !key) return;
+    const ref = doc(db, 'flightRegistry', key);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const existing = snap.data().passengers || [];
+      const filtered = existing.filter(p => p.uid !== authUser.uid);
+      if (filtered.length !== existing.length) tx.update(ref, { passengers: filtered });
+    });
+  };
+
   // Handle flight matching opt-in toggle
   const handleFlightMatchingToggle = async (newValue) => {
     if (!authUser) return;
-    
+
     const userDocRef = doc(db, 'users', authUser.uid);
-    
+
     try {
-      // Update user's preference
       await updateDoc(userDocRef, { flightMatchingOptIn: newValue });
-      
-      // If opting in, register all flights with flight numbers to the shared registry
-      if (newValue) {
-        const flightsWithNumbers = flights.filter(f => f.flightNumber && f.date);
-        console.log(`Registering ${flightsWithNumbers.length} flights for user ${authUser.uid}`);
-        
-        for (const flight of flightsWithNumbers) {
-          const flightKey = `${flight.flightNumber}_${flight.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-          console.log(`Registering flight: "${flight.flightNumber}" on ${flight.date} as key: "${flightKey}"`);
-          
-          const registryRef = doc(db, 'flightRegistry', flightKey);
-          const registryDoc = await getDoc(registryRef);
-          
-          const userEntry = {
-            uid: authUser.uid,
-            nickname: nickname || authUser.displayName || 'Anonymous',
-            addedAt: new Date().toISOString()
-          };
-          
-          if (registryDoc.exists()) {
-            const existing = registryDoc.data().passengers || [];
-            console.log(`Flight ${flightKey} already has ${existing.length} passengers`);
-            // Don't add duplicate
-            if (!existing.some(p => p.uid === authUser.uid)) {
-              await updateDoc(registryRef, { 
-                passengers: [...existing, userEntry]
-              });
-              console.log(`Added user to existing flight ${flightKey}`);
-            } else {
-              console.log(`User already registered for flight ${flightKey}`);
-            }
-          } else {
-            await setDoc(registryRef, {
-              flightNumber: flight.flightNumber,
-              date: flight.date,
-              passengers: [userEntry]
-            });
-            console.log(`Created new registry for flight ${flightKey}`);
-          }
-        }
-      } else {
-        // If opting out, remove user from all flight registries
-        const flightsWithNumbers = flights.filter(f => f.flightNumber && f.date);
-        for (const flight of flightsWithNumbers) {
-          const flightKey = `${flight.flightNumber}_${flight.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-          const registryRef = doc(db, 'flightRegistry', flightKey);
-          const registryDoc = await getDoc(registryRef);
-          
-          if (registryDoc.exists()) {
-            const existing = registryDoc.data().passengers || [];
-            const filtered = existing.filter(p => p.uid !== authUser.uid);
-            await updateDoc(registryRef, { passengers: filtered });
-          }
+
+      const flightsWithNumbers = flightsRef.current.filter(f => f.flightNumber && f.date);
+      for (const flight of flightsWithNumbers) {
+        try {
+          if (newValue) await joinFlightRegistry(flight);
+          else await leaveFlightRegistry(flight);
+        } catch (e) {
+          console.error('Flight registry update failed:', e.code || e.message);
         }
       }
-      
+
       setFlightMatchingOptIn(newValue);
-      
-      // Refresh flight matches if opting in
-      if (newValue) {
-        checkFlightMatches();
-      } else {
+      if (!newValue) {
         setFlightMatches({});
         setFellowPassengers([]);
       }
+      // When opting in, the effect below refreshes the matches.
     } catch (error) {
       console.error('Error updating flight matching preference:', error);
       alert('Failed to update flight matching preference. Please try again.');
@@ -456,110 +453,35 @@ const FlightTracker = () => {
 
   // Check for flight matches (other users on same flights)
   const checkFlightMatches = async () => {
-    if (!authUser || !flightMatchingOptIn) {
-      console.log('Skipping flight match check - not authenticated or not opted in');
-      return;
-    }
-    
-    console.log('========== CHECKING FLIGHT MATCHES ==========');
-    console.log('Current user ID:', authUser.uid);
-    console.log('Current user nickname:', nickname);
-    
-    // First, let's see ALL documents in flightRegistry for debugging
-    try {
-      console.log('\n--- Listing ALL flightRegistry documents ---');
-      const registrySnapshot = await getDocs(collection(db, 'flightRegistry'));
-      console.log(`Total documents in flightRegistry: ${registrySnapshot.size}`);
-      registrySnapshot.forEach((doc) => {
-        console.log(`Document ID: ${doc.id}`);
-        console.log('Data:', JSON.stringify(doc.data(), null, 2));
-      });
-      console.log('--- End of flightRegistry listing ---\n');
-    } catch (listError) {
-      console.error('Error listing flightRegistry:', listError);
-    }
-    
+    if (!authUser || !flightMatchingOptIn) return;
+
     const matches = {};
     const fellowPassengersData = [];
-    const flightsWithNumbers = flights.filter(f => f.flightNumber && f.date);
-    
-    console.log('Flights with numbers:', flightsWithNumbers.length);
-    console.log('Flight details:', flightsWithNumbers.map(f => ({
-      flightNumber: f.flightNumber,
-      date: f.date,
-      origin: f.origin,
-      destination: f.destination
-    })));
-    
+    const myUid = String(authUser.uid);
+    const flightsWithNumbers = flightsRef.current.filter(f => f.flightNumber && f.date);
+
     for (const flight of flightsWithNumbers) {
-      const flightKey = `${flight.flightNumber}_${flight.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-      console.log(`\n--- Checking Flight ---`);
-      console.log(`Original flight number: "${flight.flightNumber}"`);
-      console.log(`Original date: "${flight.date}"`);
-      console.log(`Generated key: "${flightKey}"`);
-      
+      const flightKey = registryKey(flight);
+      if (!flightKey || matches[flightKey]) continue;
       try {
-        const registryRef = doc(db, 'flightRegistry', flightKey);
-        console.log(`Attempting to read from: flightRegistry/${flightKey}`);
-        
-        const registryDoc = await getDoc(registryRef);
-        console.log(`Document exists: ${registryDoc.exists()}`);
-        
-        if (registryDoc.exists()) {
-          const docData = registryDoc.data();
-          console.log('Full document data:', JSON.stringify(docData, null, 2));
-          
-          const passengers = docData.passengers || [];
-          console.log(`Total passengers in registry: ${passengers.length}`);
-          console.log('All passengers:', passengers.map(p => ({
-            uid: p.uid,
-            nickname: p.nickname,
-            addedAt: p.addedAt
-          })));
-          
-          // Filter out current user (String() cast guards against type mismatches)
-          const myUid = String(authUser.uid);
-          const others = passengers.filter(p => String(p.uid) !== myUid);
-          console.log(`Fellow passengers (excluding self): ${others.length}`);
-          
-          if (others.length > 0) {
-            console.log('✓ MATCH FOUND! Other passengers:', others.map(p => p.nickname));
-            matches[flightKey] = others;
-            
-            // Add to fellow passengers with flight details
-            others.forEach(passenger => {
-              const passengerData = {
-                ...passenger,
-                flightNumber: flight.flightNumber,
-                date: flight.date,
-                origin: flight.origin,
-                destination: flight.destination,
-                airline: flight.airline
-              };
-              console.log('Adding fellow passenger:', passengerData);
-              fellowPassengersData.push(passengerData);
-            });
-          } else {
-            console.log('✗ No other passengers on this flight (only you)');
-          }
-        } else {
-          console.log(`✗ No registry document found for flight ${flightKey}`);
-          console.log('This means no one has registered for this flight yet.');
-        }
+        const registryDoc = await getDoc(doc(db, 'flightRegistry', flightKey));
+        if (!registryDoc.exists()) continue;
+        const others = (registryDoc.data().passengers || []).filter(p => String(p.uid) !== myUid);
+        if (others.length === 0) continue;
+        matches[flightKey] = others;
+        others.forEach(passenger => fellowPassengersData.push({
+          ...passenger,
+          flightNumber: flight.flightNumber,
+          date: flight.date,
+          origin: flight.origin,
+          destination: flight.destination,
+          airline: flight.airline
+        }));
       } catch (e) {
-        console.error(`❌ ERROR checking flight ${flightKey}:`, e);
-        console.error('Error name:', e.name);
-        console.error('Error message:', e.message);
-        console.error('Error code:', e.code);
+        console.error('Error checking flight registry:', e.code || e.message);
       }
     }
-    
-    console.log('\n========== FINAL RESULTS ==========');
-    console.log('Total fellow passengers found:', fellowPassengersData.length);
-    console.log('Fellow passengers data:', fellowPassengersData);
-    console.log('Matches object:', matches);
-    console.log('=====================================\n');
-    
+
     setFlightMatches(matches);
     setFellowPassengers(fellowPassengersData);
   };
@@ -569,6 +491,7 @@ const FlightTracker = () => {
     if (authUser && flightMatchingOptIn && !authLoading) {
       checkFlightMatches();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flights, flightMatchingOptIn, authUser, authLoading]);
 
   // Toggle a fellow passenger as favorite
@@ -753,12 +676,8 @@ const FlightTracker = () => {
       const snapshot = await getDocs(publicStatsRef);
       const leaderboard = [];
       
-      console.log('Fetching leaderboard, found documents:', snapshot.size);
-      
       snapshot.forEach((docSnapshot) => {
         const data = docSnapshot.data();
-        console.log('Document:', docSnapshot.id, data);
-        
         // Only exclude if explicitly opted out, include all others with any miles
         const isOptedOut = data.optedOut === true;
         const hasMiles = data.totalMiles !== undefined && data.totalMiles !== null;
@@ -766,7 +685,8 @@ const FlightTracker = () => {
         if (!isOptedOut && hasMiles) {
           leaderboard.push({
             id: docSnapshot.id,
-            ...data,
+            displayName: data.displayName || 'Anonymous Flyer',
+            updatedAt: data.updatedAt,
             totalMiles: data.totalMiles || 0,
             totalFlights: data.totalFlights || 0,
             uniqueCountries: data.uniqueCountries || 0,
@@ -776,8 +696,6 @@ const FlightTracker = () => {
           });
         }
       });
-      
-      console.log('Filtered leaderboard entries:', leaderboard.length);
       
       // Sort by total miles descending by default
       leaderboard.sort((a, b) => (b.totalMiles || 0) - (a.totalMiles || 0));
@@ -819,6 +737,7 @@ const FlightTracker = () => {
     if (showLeaderboard) {
       fetchLeaderboard();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showLeaderboard, authUser]);
 
   // Handle nickname save
@@ -838,8 +757,7 @@ const FlightTracker = () => {
         const publicStatsRef = doc(db, 'publicStats', authUser.uid);
         const stats = calculateUserStats(flights);
         await setDoc(publicStatsRef, {
-          displayName: trimmedNickname || authUser.displayName || authUser.email?.split('@')[0] || 'Anonymous Flyer',
-          email: authUser.email,
+          displayName: trimmedNickname || authUser.displayName || 'Anonymous Flyer',
           ...stats,
           updatedAt: new Date().toISOString()
         });
@@ -859,80 +777,17 @@ const FlightTracker = () => {
   };
 
   useEffect(() => {
-    const session = localStorage.getItem('user-profile');
-    if (session) {
-      setUser(JSON.parse(session));
+    // 1. Google Identity Services (used only for the Gmail import sign-in).
+    // Gmail itself is called directly with fetch(), so no other Google script is needed.
+    if (!(window.google && window.google.accounts && window.google.accounts.oauth2) &&
+        !document.querySelector('script[src*="accounts.google.com/gsi/client"]')) {
+      const gsiScript = document.createElement('script');
+      gsiScript.src = "https://accounts.google.com/gsi/client";
+      gsiScript.async = true;
+      gsiScript.onerror = () => console.error('Google sign-in script failed to load');
+      document.body.appendChild(gsiScript);
     }
 
-    // 1. Singleton Script Loading for GAPI
-    if (!document.querySelector('script[src*="apis.google.com"]')) {
-      const script1 = document.createElement('script');
-      script1.src = "https://apis.google.com/js/api.js";
-      script1.onload = () => {
-        window.gapi.load('client', async () => {
-          await window.gapi.client.init({ apiKey: GOOGLE_API_KEY, discoveryDocs: DISCOVERY_DOCS });
-          setGapiInited(true);
-        });
-      };
-      document.body.appendChild(script1);
-    } else if (window.gapi && window.gapi.client) {
-       setGapiInited(true);
-    }
-
-    if (!document.querySelector('script[src*="accounts.google.com"]')) {
-      const script2 = document.createElement('script');
-      script2.src = "https://accounts.google.com/gsi/client";
-      script2.onload = () => {
-        const client = window.google.accounts.oauth2.initTokenClient({
-            client_id: GOOGLE_CLIENT_ID,
-            scope: SCOPES,
-            callback: '',
-            ux_mode: 'popup',
-            error_callback: (error) => {
-              console.error('Google OAuth error:', error);
-              // Clear timeout and reset importing state
-              if (window._gmailAuthTimeout) {
-                clearTimeout(window._gmailAuthTimeout);
-                window._gmailAuthTimeout = null;
-              }
-              if (window._setGmailImporting) {
-                window._setGmailImporting(false);
-              }
-              // Handle popup blocked or other errors
-              if (error.type === 'popup_closed' || error.type === 'popup_failed_to_open') {
-                alert('Popup was blocked or closed. Please allow popups for this site and try again.');
-              }
-            }
-        });
-        setTokenClient(client);
-      };
-      document.body.appendChild(script2);
-    } else if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-      // Script already loaded, just initialize the client
-      const client = window.google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_CLIENT_ID,
-          scope: SCOPES,
-          callback: '',
-          ux_mode: 'popup',
-          error_callback: (error) => {
-            console.error('Google OAuth error:', error);
-            // Clear timeout and reset importing state
-            if (window._gmailAuthTimeout) {
-              clearTimeout(window._gmailAuthTimeout);
-              window._gmailAuthTimeout = null;
-            }
-            if (window._setGmailImporting) {
-              window._setGmailImporting(false);
-            }
-            if (error.type === 'popup_closed' || error.type === 'popup_failed_to_open') {
-              alert('Popup was blocked or closed. Please allow popups for this site and try again.');
-            }
-          }
-      });
-      setTokenClient(client);
-    }
-
-    
     // 2. Singleton Script Loading for Google Maps
     const mapScriptId = 'google-maps-script';
     
@@ -1149,7 +1004,7 @@ const FlightTracker = () => {
     setReprocessProgress({ current: 0, total: flightsToUpdate.length });
 
     try {
-      const updatedFlights = flights.map((flight, index) => {
+      const updatedFlights = flightsRef.current.map((flight) => {
         if (flightNeedsReprocessing(flight)) {
           setReprocessProgress(prev => ({ ...prev, current: prev.current + 1 }));
           return reprocessFlight(flight);
@@ -1157,14 +1012,7 @@ const FlightTracker = () => {
         return flight;
       });
 
-      setFlights(updatedFlights);
-      localStorage.setItem('flights-data', JSON.stringify(updatedFlights));
-
-      // Also update Firestore if logged in
-      if (authUser) {
-        const userDocRef = doc(db, 'users', authUser.uid);
-        await updateDoc(userDocRef, { flights: updatedFlights });
-      }
+      commitFlights(updatedFlights);
 
       alert(`Successfully updated ${flightsToUpdate.length} flight${flightsToUpdate.length > 1 ? 's' : ''} with new data!`);
     } catch (error) {
@@ -1181,544 +1029,282 @@ const FlightTracker = () => {
     setSuggestedFlights(prev => prev.filter(f => f.id !== flightId));
   };
 
+  // ── Gmail import ─────────────────────────────────────────────────────────
+  // The scan runs entirely in this browser with a short-lived, read-only token
+  // that is kept in memory only for the duration of the scan.
+  const finishGmailImport = () => {
+    if (gmailAuthTimeoutRef.current) {
+      clearTimeout(gmailAuthTimeoutRef.current);
+      gmailAuthTimeoutRef.current = null;
+    }
+    gmailScanAbortRef.current = null;
+    setImporting(false);
+    setImportProgress(p => ({ ...p, show: false }));
+  };
+
   const handleGmailImport = () => {
-    // Check if tokenClient is available
-    if (!tokenClient) {
-      alert('Google services are still loading. Please wait a moment and try again.');
+    if (!authUser) {
+      openAuthModal('login');
       return;
     }
-    
-    // Detect mobile device
-    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-    
-    // Show mobile warning (only once per session)
-    if (isMobile && !sessionStorage.getItem('gmailMobileWarningShown')) {
-      const proceed = window.confirm(
-        'Gmail sync may not work well on mobile browsers due to popup restrictions.\n\n' +
-        'For best results, please use a desktop browser.\n\n' +
-        'Would you like to try anyway?'
-      );
-      sessionStorage.setItem('gmailMobileWarningShown', 'true');
-      if (!proceed) return;
+    if (!(window.google && window.google.accounts && window.google.accounts.oauth2)) {
+      alert('Google sign-in is still loading (or is blocked by an ad/tracker blocker). Please wait a moment and try again.');
+      return;
     }
-    
-    setImporting(true);
-    tokenClient.callback = async (resp) => {
-      // Clear the timeout since we got a response
-      if (window._gmailAuthTimeout) {
-        clearTimeout(window._gmailAuthTimeout);
-        window._gmailAuthTimeout = null;
-      }
-      
-      if (resp.error) {
-        setImporting(false);
-        setImportProgress(p => ({...p, show: false}));
-        console.error('Gmail auth error:', resp.error);
-        alert("Auth failed. " + (resp.error_description || ''));
-        return;
-      }
+    setShowGmailRange(true);
+  };
 
-      // Show date range picker modal after OAuth
-      const showDateRangePicker = () => {
-        return new Promise((resolve) => {
-          const modal = document.createElement('div');
-          modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:10000;';
-
-          const content = document.createElement('div');
-          content.style.cssText = 'background:#fff;padding:30px;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,0.2);max-width:400px;width:90%;';
-          content.innerHTML = `
-            <h2 style="margin:0 0 20px 0;font-size:20px;font-weight:600;">Select Date Range</h2>
-            <div style="margin-bottom:15px;">
-              <label style="display:block;margin-bottom:5px;font-size:13px;font-weight:600;">From:</label>
-              <input type="date" id="dateFrom" value="${gmailDateFrom}" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:14px;"/>
-            </div>
-            <div style="margin-bottom:20px;">
-              <label style="display:block;margin-bottom:5px;font-size:13px;font-weight:600;">To:</label>
-              <input type="date" id="dateTo" value="${gmailDateTo}" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:14px;"/>
-            </div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;">
-              <button id="cancelBtn" style="padding:10px 20px;border:1px solid #ddd;background:#fff;border-radius:8px;cursor:pointer;font-weight:600;">Cancel</button>
-              <button id="searchBtn" style="padding:10px 20px;border:none;background:#4285F4;color:#fff;border-radius:8px;cursor:pointer;font-weight:600;">Search</button>
-            </div>
-          `;
-
-          modal.appendChild(content);
-          document.body.appendChild(modal);
-
-          document.getElementById('cancelBtn').onclick = () => {
-            document.body.removeChild(modal);
-            resolve(null);
-          };
-
-          document.getElementById('searchBtn').onclick = () => {
-            const from = document.getElementById('dateFrom').value;
-            const to = document.getElementById('dateTo').value;
-
-            // Validate dates
-            if (!from || !to) {
-              alert('Please select both start and end dates.');
-              return;
-            }
-
-            if (new Date(from) > new Date(to)) {
-              alert('Start date must be before end date.');
-              return;
-            }
-
-            console.log('Date range selected - From:', from, 'To:', to);
-            document.body.removeChild(modal);
-            resolve({ from, to });
-          };
-        });
-      };
-
-      const dateRange = await showDateRangePicker();
-      if (!dateRange) {
-        setImporting(false);
-        return;
-      }
-
-      console.log('User selected date range:', dateRange);
-      
-      // Show progress modal
-      setImportProgress({
-        show: true,
-        phase: 'searching',
-        currentQuery: 0,
-        totalQueries: 9,
-        currentEmail: 0,
-        totalEmails: 0,
-        foundFlights: 0,
-        currentQueryText: 'Initializing...'
-      });
-
-      try {
-        // Build date range query (Gmail format: YYYY/MM/DD)
-        const formatDateForGmail = (dateStr) => dateStr.replace(/-/g, '/');
-        const afterDate = formatDateForGmail(dateRange.from);
-        const beforeDate = formatDateForGmail(dateRange.to);
-
-        console.log('Gmail date range - After:', afterDate, 'Before:', beforeDate);
-
-        // Multi-pronged search strategy
-        const searchQueries = [
-          // 1. Gmail's reservation category (when available)
-          `category:reservations after:${afterDate} before:${beforeDate}`,
-
-          // 2. Strong flight subject keywords
-          `subject:(itinerary OR "flight confirmation" OR "booking confirmation" OR "e-ticket" OR eticket OR "boarding pass" OR "ticket number" OR "booking reference") after:${afterDate} before:${beforeDate}`,
-
-          // 3. Check-in and trip emails
-          `subject:("check-in" OR "your trip" OR "your flight" OR "trip confirmation" OR "travel itinerary" OR "flight receipt") after:${afterDate} before:${beforeDate}`,
-
-          // 4. Body content search — airline names and booking terms (catches emails not covered by domain/subject)
-          `(itinerary OR "e-ticket" OR eticket OR "boarding pass" OR "booking reference" OR "reservation number" OR "flight number" OR "departure date" OR "passenger name") after:${afterDate} before:${beforeDate}`,
-
-          // 5. US airlines (incl. common marketing subdomains)
-          `from:(united.com OR delta.com OR aa.com OR southwest.com OR jetblue.com OR alaskaair.com OR email.aa.com OR email.united.com OR email.delta.com OR info.alaskaair.com) after:${afterDate} before:${beforeDate}`,
-
-          // 6. European airlines
-          `from:(britishairways.com OR lufthansa.com OR airfrance.com OR klm.com OR iberia.com OR vueling.com OR tap.pt OR swiss.com OR austrian.com OR finnair.com OR sas.se OR norwegian.com OR easyjet.com OR ryanair.com OR wizzair.com OR transavia.com OR eurowings.com OR brusselsairlines.com OR lot.com OR aegeanair.com) after:${afterDate} before:${beforeDate}`,
-
-          // 7. Middle East, African, Turkish airlines
-          `from:(emirates.com OR qatarairways.com OR turkishairlines.com OR thy.com OR flypgs.com OR pegasusairlines.com OR sunexpress.com OR saudia.com OR airarabia.com OR flydubai.com OR flynas.com OR egyptair.com OR ethiopianairlines.com OR kenyanairways.com) after:${afterDate} before:${beforeDate}`,
-
-          // 8. Asian & Pacific airlines
-          `from:(singaporeair.com OR cathaypacific.com OR airasia.com OR thaiairways.com OR ana.co.jp OR jal.com OR koreanair.com OR evaair.com OR qantas.com OR airnewzealand.com OR flypeach.com OR lionair.co.id OR airindia.in OR goindigo.in OR vistara.com OR spicejet.com) after:${afterDate} before:${beforeDate}`,
-
-          // 9. Latin American airlines
-          `from:(latam.com OR gol.com OR azul.com.br OR avianca.com OR aeromexico.com OR copaair.com OR tam.com.br OR skyairline.com OR aeroflot.ru) after:${afterDate} before:${beforeDate}`,
-
-          // 10. Travel booking sites & OTAs
-          `from:(expedia.com OR booking.com OR kayak.com OR priceline.com OR orbitz.com OR travelocity.com OR tripadvisor.com OR edreams.com OR opodo.com OR lastminute.com OR volagratis.com OR gotogate.com OR bravofly.com OR cheapflights.com OR skyscanner.com OR momondo.com OR travelport.com OR amadeus.com) after:${afterDate} before:${beforeDate}`,
-        ];
-        
-        // Query labels for display
-        const queryLabels = [
-          'Gmail Reservations',
-          'Flight Confirmations',
-          'Check-in & Trip Emails',
-          'Body Content Search',
-          'US Airlines',
-          'European & LCC Airlines',
-          'Middle East & African Airlines',
-          'Asian & Pacific Airlines',
-          'Latin American Airlines',
-          'Travel Booking Sites & OTAs',
-        ];
-
-        const allMessageIds = new Set();
-        const allMessages = [];
-        
-        // Run searches with progress updates
-        for (let i = 0; i < searchQueries.length; i++) {
-          const query = searchQueries[i];
-          
-          setImportProgress(p => ({
-            ...p,
-            phase: 'searching',
-            currentQuery: i + 1,
-            totalQueries: searchQueries.length,
-            currentQueryText: queryLabels[i]
-          }));
-          
-          try {
-            console.log(`Search ${i + 1}/${searchQueries.length}: ${query.substring(0, 60)}...`);
-            const response = await window.gapi.client.gmail.users.messages.list({
-              'userId': 'me',
-              'q': query,
-              'maxResults': 50
-            });
-            
-            const messages = response.result.messages || [];
-            console.log(`  → Found ${messages.length} emails`);
-            
-            for (const msg of messages) {
-              if (!allMessageIds.has(msg.id)) {
-                allMessageIds.add(msg.id);
-                allMessages.push(msg);
-              }
-            }
-          } catch (e) {
-            console.log(`  → Search failed:`, e.message);
-          }
-        }
-        
-        console.log(`\nTotal unique emails to process: ${allMessages.length}`);
-        
-        // Update to processing phase
-        setImportProgress(p => ({
-          ...p,
-          phase: 'processing',
-          currentEmail: 0,
-          totalEmails: allMessages.length,
-          currentQueryText: 'Analyzing emails...'
-        }));
-
-        const suggestions = [];
-        const processedRoutes = new Set();
-        let jsonLdCount = 0;
-        let regexCount = 0;
-
-        // Helper function to detect and group round trips
-        const groupRoundTrips = (flights) => {
-          if (!flights || flights.length < 2) return flights;
-          
-          const result = [];
-          const used = new Set();
-          
-          for (let i = 0; i < flights.length; i++) {
-            if (used.has(i)) continue;
-            
-            const outbound = flights[i];
-            let returnFlight = null;
-            let returnIndex = -1;
-            
-            // Look for a return flight (same confirmation, reversed route)
-            for (let j = i + 1; j < flights.length; j++) {
-              if (used.has(j)) continue;
-              
-              const candidate = flights[j];
-              const sameConfirmation = outbound.confirmationNumber && 
-                                       outbound.confirmationNumber === candidate.confirmationNumber;
-              const isReversed = outbound.origin === candidate.destination && 
-                                outbound.destination === candidate.origin;
-              const returnDateAfter = !outbound.date || !candidate.date || 
-                                      new Date(candidate.date) >= new Date(outbound.date);
-              
-              if ((sameConfirmation || isReversed) && isReversed && returnDateAfter) {
-                returnFlight = candidate;
-                returnIndex = j;
-                break;
-              }
-            }
-            
-            if (returnFlight) {
-              // Mark as round trip
-              used.add(i);
-              used.add(returnIndex);
-              
-              result.push({
-                ...outbound,
-                id: `${outbound.id}-rt`,
-                isRoundTrip: true,
-                outboundFlight: outbound,
-                returnFlight: returnFlight,
-                snippet: `${outbound.origin} ⇄ ${outbound.destination} (Round Trip)`,
-                returnDate: returnFlight.date
-              });
-            } else {
-              result.push(outbound);
-            }
-          }
-          
-          return result;
-        };
-
-        for (let i = 0; i < allMessages.length; i++) {
-          const msg = allMessages[i];
-          
-          // Update progress every email
-          setImportProgress(p => ({
-            ...p,
-            currentEmail: i + 1,
-            foundFlights: suggestions.length
-          }));
-          
-          try {
-            if (i % 10 === 0) {
-              console.log(`Processing email ${i + 1}/${allMessages.length}...`);
-            }
-            
-            const details = await window.gapi.client.gmail.users.messages.get({
-              'userId': 'me', 'id': msg.id, 'format': 'full'
-            });
-            
-            let flights = extractFlightInfo(details.result);
-            
-            // Group round trips within the same email
-            if (flights && Array.isArray(flights) && flights.length >= 2) {
-              flights = groupRoundTrips(flights);
-            }
-            
-            if (flights && Array.isArray(flights)) {
-              flights.forEach(flight => {
-                const routeKey = flight.isRoundTrip 
-                  ? `${flight.origin}-${flight.destination}-RT-${flight.date}`
-                  : `${flight.origin}-${flight.destination}-${flight.date}`;
-                if (!processedRoutes.has(routeKey)) {
-                  processedRoutes.add(routeKey);
-                  suggestions.push(flight);
-                  
-                  if (flight.source === 'json-ld') jsonLdCount++;
-                  else regexCount++;
-                  
-                  if (flight.isRoundTrip) {
-                    console.log(`✓ Found Round Trip: ${flight.origin} ⇄ ${flight.destination} | ${flight.date} - ${flight.returnDate} | ${flight.airline || 'Unknown'} | ${flight.source}`);
-                  } else {
-                    console.log(`✓ Found: ${flight.origin} → ${flight.destination} | ${flight.date} | ${flight.airline || 'Unknown'} | ${flight.source}`);
-                  }
-                }
-              });
-            }
-          } catch (e) {
-            // Skip failed messages
-          }
-        }
-        
-        suggestions.sort((a, b) => new Date(b.date) - new Date(a.date));
-        
-        console.log(`\n=== RESULTS ===`);
-        console.log(`Total flights: ${suggestions.length} (${jsonLdCount} from JSON-LD, ${regexCount} from regex)`);
-        
-        setImportProgress(p => ({...p, show: false}));
-        setSuggestedFlights(suggestions);
-        setShowImport(true);
-      } catch (err) {
-        console.error("Gmail Import Error:", err);
-        setImportProgress(p => ({...p, show: false}));
-        alert("An error occurred while scanning emails.");
-      } finally {
-        setImporting(false);
-      }
-    };
-    
-    // Request access token - must be called synchronously from user gesture
+  const runGmailScan = async (accessToken, dateRange) => {
+    const controller = new AbortController();
+    gmailScanAbortRef.current = controller;
+    setImportProgress({
+      show: true, phase: 'searching', currentQuery: 0, totalQueries: 1,
+      currentEmail: 0, totalEmails: 0, foundFlights: 0, currentQueryText: 'Starting…'
+    });
     try {
-      // Set a timeout to reset state if popup doesn't respond
-      const timeoutId = setTimeout(() => {
-        if (importing) {
-          setImporting(false);
-          console.log('Gmail auth timed out');
-        }
-      }, 60000); // 60 second timeout
-      
-      // Store timeout ID so we can clear it when auth succeeds
-      window._gmailAuthTimeout = timeoutId;
-      
-      if (window.gapi && window.gapi.client && window.gapi.client.getToken() === null) {
-        tokenClient.requestAccessToken({prompt: 'consent'});
-      } else if (window.gapi && window.gapi.client) {
-        tokenClient.requestAccessToken({prompt: ''});
-      } else {
-        clearTimeout(timeoutId);
-        setImporting(false);
-        alert('Google API is still loading. Please wait a moment and try again.');
-      }
+      const { suggestions, stats } = await scanGmailForFlights({
+        accessToken,
+        from: dateRange.from,
+        to: dateRange.to,
+        existingFlights: flightsRef.current,
+        signal: controller.signal,
+        onProgress: (update) => setImportProgress(p => ({ ...p, ...update, show: true })),
+      });
+      setSuggestedFlights(suggestions);
+      setImportSummary({ ...stats, found: suggestions.length });
+      setShowImport(true);
     } catch (err) {
-      console.error('Error requesting access token:', err);
-      setImporting(false);
-      alert('Failed to open Google sign-in. If you\'re on mobile, please try using a desktop browser, or check that popups are allowed.');
+      if (!(err instanceof GmailScanError && err.code === 'aborted')) {
+        console.error('Gmail import failed:', err && err.code ? err.code : 'error');
+        alert(err instanceof GmailScanError ? err.message : 'An error occurred while scanning your email. Please try again.');
+      }
+    } finally {
+      // Hand the token back so it cannot be reused after the scan.
+      try { window.google.accounts.oauth2.revoke(accessToken, () => {}); } catch (e) { /* ignore */ }
+      finishGmailImport();
     }
   };
 
-    // Refresh landmarks for specific flights
-    const handleRefreshLandmarks = async (flightIds) => {
-	setIsReprocessing(true);
-	setReprocessProgress({ current: 0, total: flightIds.length });
-	
-	try {
-	    const updatedFlights = await Promise.all(
-		flights.map(async (flight, index) => {
-		    if (!flightIds.includes(flight.id)) {
-			return flight;
-		    }
-		    
-		    setReprocessProgress(prev => ({ ...prev, current: prev.current + 1 }));
-		    setStatusMsg(`Refreshing landmarks for ${flight.origin} → ${flight.destination}...`);
-		    
-		    // Re-detect landmarks
-		    const from = await fetchAirportData(AIRPORTS_DATABASE,flight.origin);
-		    const to = await fetchAirportData(AIRPORTS_DATABASE,flight.destination);
-        
-		    if (!from || !to) return flight;
-		    
-		    let allFeatures = [];
-		    
-		    if (flight.legs && flight.legs.length > 1) {
-			// Multi-leg flight - refresh each leg
-			for (let i = 0; i < flight.legs.length; i++) {
-			    const leg = flight.legs[i];
-			    const legFrom = await fetchAirportData(AIRPORTS_DATABASE,leg.origin);
-			    const legTo = await fetchAirportData(AIRPORTS_DATABASE,leg.destination);
-			    
-			    if (legFrom && legTo) {
-				const legFeatures = await detectLandmarksHybrid(legFrom, legTo, geocoder, setStatusMsg);
-				allFeatures = [...new Set([...allFeatures, ...legFeatures])];
-				
-				// Update leg features
-				flight.legs[i] = {
-				    ...leg,
-				    featuresCrossed: legFeatures
-				};
-			    }
-			}
-		    } else {
-			// Single flight
-			allFeatures = await detectLandmarksHybrid(from, to, geocoder, setStatusMsg);
-		    }
-		    
-		    return {
-			...flight,
-			featuresCrossed: allFeatures,
-			landmarkVersion: LANDMARK_DETECTION_VERSION
-		    };
-		})
-	    );
-	    
-	    setFlights(updatedFlights);
-	    localStorage.setItem('flights-data', JSON.stringify(updatedFlights));
-	    
-	    if (authUser) {
-		const userDocRef = doc(db, 'users', authUser.uid);
-		await updateDoc(userDocRef, { flights: updatedFlights });
-	    }
-	    
-	    alert(`Successfully refreshed landmarks for ${flightIds.length} flight${flightIds.length > 1 ? 's' : ''}!`);
-	} catch (error) {
-	    console.error('Error refreshing landmarks:', error);
-	    alert('Error refreshing landmarks. Please try again.');
-	} finally {
-	    setIsReprocessing(false);
-	    setReprocessProgress({ current: 0, total: 0 });
-	    setStatusMsg('');
-	}
-    };
-
-  
-    // --- SAVE & IMPORT LOGIC ---
-  const handleSaveOrImport = async (flightData, isImport = false) => {
-    // Handle round trips by adding both flights
-    if (flightData.isRoundTrip && isImport) {
-      setIsVerifying(true);
-      setStatusMsg('Adding outbound flight...');
-      
-      try {
-        // Add outbound flight
-	  const outbound = flightData.outboundFlight;
-	  const outboundId = generateId();
-	  await handleSaveOrImportSingle({ ...outbound, id: outboundId }, true, true);
-	  
-	  // Add return flight
-	  const returnFlight = flightData.returnFlight;
-	  const returnId = generateId();
-	  await handleSaveOrImportSingle({ ...returnFlight, id: returnId }, true, true);
-          // Remove from suggestions
-          setSuggestedFlights(prev => prev.filter(f => f.id !== flightData.id));
-          
-          setIsVerifying(false);
-          setStatusMsg('');
-      } catch (e) {
-          console.error('Error adding round trip:', e);
-          setIsVerifying(false);
-          setStatusMsg('');
-          alert('Error adding round trip. Check console for details.');
-      }
-	return;
+  // Called from the "Search" button of the date-range dialog. The Google popup
+  // must be opened directly from that click, so nothing asynchronous happens first.
+  const startGmailScan = (dateRange) => {
+    setShowGmailRange(false);
+    setImporting(true);
+    try {
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: SCOPES,
+        callback: (resp) => {
+          if (gmailAuthTimeoutRef.current) {
+            clearTimeout(gmailAuthTimeoutRef.current);
+            gmailAuthTimeoutRef.current = null;
+          }
+          if (!resp || resp.error || !resp.access_token) {
+            finishGmailImport();
+            if (resp && resp.error !== 'access_denied') alert('Google sign-in failed. Please try again.');
+            return;
+          }
+          if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPES)) {
+            finishGmailImport();
+            alert('To find your flights, please tick the Gmail permission when Google asks. LogBook only reads flight emails, in your browser.');
+            return;
+          }
+          runGmailScan(resp.access_token, dateRange);
+        },
+        error_callback: (error) => {
+          finishGmailImport();
+          if (error && error.type === 'popup_failed_to_open') {
+            alert('The Google sign-in window was blocked. Please allow pop-ups for this site and try again.');
+          }
+        },
+      });
+      // Safety net: if the popup never reports back, re-enable the button.
+      gmailAuthTimeoutRef.current = setTimeout(() => {
+        gmailAuthTimeoutRef.current = null;
+        if (!gmailScanAbortRef.current) finishGmailImport();
+      }, 180000);
+      tokenClient.requestAccessToken({ prompt: '' });
+    } catch (err) {
+      console.error('Error requesting Gmail access');
+      finishGmailImport();
+      alert('Could not open Google sign-in. Please check that pop-ups are allowed and try again.');
     }
-      
-      // Regular single flight
-      await handleSaveOrImportSingle(flightData, isImport, false);
+  };
+
+  const cancelGmailScan = () => {
+    if (gmailScanAbortRef.current) gmailScanAbortRef.current.abort();
+  };
+
+  // Refresh landmarks for specific flights
+  const handleRefreshLandmarks = async (flightIds) => {
+    const idSet = new Set(flightIds);
+    setIsReprocessing(true);
+    setReprocessProgress({ current: 0, total: idSet.size });
+
+    try {
+      // One flight at a time: the geocoder is rate-limited and progress stays meaningful.
+      const refreshed = new Map();
+      for (const flight of flightsRef.current) {
+        if (!idSet.has(flight.id)) continue;
+        setStatusMsg(`Refreshing landmarks for ${flight.origin} → ${flight.destination}...`);
+        try {
+          const from = await fetchAirportData(AIRPORTS_DATABASE, flight.origin);
+          const to = await fetchAirportData(AIRPORTS_DATABASE, flight.destination);
+          if (from && to) {
+            let allFeatures = [];
+            let legs = flight.legs;
+            if (flight.legs && flight.legs.length > 1) {
+              legs = [];
+              for (const leg of flight.legs) {
+                const legFrom = await fetchAirportData(AIRPORTS_DATABASE, leg.origin);
+                const legTo = await fetchAirportData(AIRPORTS_DATABASE, leg.destination);
+                if (legFrom && legTo) {
+                  const legFeatures = await detectLandmarksHybrid(legFrom, legTo, geocoder, setStatusMsg);
+                  allFeatures = [...new Set([...allFeatures, ...legFeatures])];
+                  legs.push({ ...leg, featuresCrossed: legFeatures });
+                } else {
+                  legs.push(leg);
+                }
+              }
+            } else {
+              allFeatures = await detectLandmarksHybrid(from, to, geocoder, setStatusMsg);
+              if (flight.legs && flight.legs.length === 1) legs = [{ ...flight.legs[0], featuresCrossed: allFeatures }];
+            }
+            refreshed.set(flight.id, { featuresCrossed: allFeatures, legs, landmarkVersion: LANDMARK_DETECTION_VERSION });
+          }
+        } catch (e) {
+          console.error('Landmark refresh failed for one flight:', e.message);
+        }
+        setReprocessProgress(prev => ({ ...prev, current: prev.current + 1 }));
+      }
+
+      // Merge into the *current* list so edits made while this ran are not lost.
+      commitFlights(flightsRef.current.map(f => {
+        const r = refreshed.get(f.id);
+        if (!r) return f;
+        const next = { ...f, featuresCrossed: r.featuresCrossed, landmarkVersion: r.landmarkVersion };
+        if (r.legs) next.legs = r.legs;
+        return next;
+      }));
+
+      alert(`Refreshed landmarks for ${refreshed.size} flight${refreshed.size === 1 ? '' : 's'}.`);
+    } catch (error) {
+      console.error('Error refreshing landmarks:', error);
+      alert('Error refreshing landmarks. Please try again.');
+    } finally {
+      setIsReprocessing(false);
+      setReprocessProgress({ current: 0, total: 0 });
+      setStatusMsg('');
+    }
+  };
+
+
+  // --- SAVE & IMPORT LOGIC ---
+  // Resolves to true when the flight(s) were saved.
+  const handleSaveOrImport = async (flightData, isImport = false) => {
+    if (!authUser) {
+      openAuthModal('login');
+      return false;
+    }
+
+    if (!isImport) return handleSaveOrImportSingle(flightData, false, false);
+
+    // Imported suggestions: keep only the flight fields (no booking reference,
+    // message id or parser metadata ever reaches the logbook).
+    if (flightData.isRoundTrip && flightData.outboundFlight && flightData.returnFlight) {
+      setIsVerifying(true);
+      try {
+        setStatusMsg('Adding outbound flight...');
+        const outboundOk = await handleSaveOrImportSingle(toSavableFlight(flightData.outboundFlight), true, true, true);
+        if (!outboundOk) return false;
+        setStatusMsg('Adding return flight...');
+        const returnOk = await handleSaveOrImportSingle(toSavableFlight(flightData.returnFlight), true, true, true);
+        if (returnOk) {
+          setSuggestedFlights(prev => prev.filter(f => f.id !== flightData.id));
+        } else {
+          // Outbound is saved; leave only the return flight in the list.
+          setSuggestedFlights(prev => prev.map(f => (f.id === flightData.id ? { ...flightData.returnFlight } : f)));
+        }
+        return returnOk;
+      } catch (e) {
+        console.error('Error adding round trip:', e.message);
+        alert('Error adding round trip. Please try again.');
+        return false;
+      } finally {
+        setIsVerifying(false);
+        setStatusMsg('');
+      }
+    }
+
+    const ok = await handleSaveOrImportSingle(toSavableFlight(flightData), true, false, true);
+    if (ok) setSuggestedFlights(prev => prev.filter(f => f.id !== flightData.id));
+    return ok;
   };
 
   const handleSaveOrImportSingle = async (flightData, isImport = false, skipStatusReset = false, skipFormReset = false) => {
+    // An import never edits an existing flight.
+    const editing = isImport ? null : editingFlight;
     setIsVerifying(true);
     setStatusMsg('Verifying Airports...');
     try {
-        const from = await fetchAirportData(AIRPORTS_DATABASE,flightData.origin);
-        const to = await fetchAirportData(AIRPORTS_DATABASE,flightData.destination);
+        const from = await fetchAirportData(AIRPORTS_DATABASE, flightData.origin);
+        const to = await fetchAirportData(AIRPORTS_DATABASE, flightData.destination);
 
         // STRICT VALIDATION: Check if airports exist AND have valid numbers
-        if (!from || !to || isNaN(from.lat) || isNaN(from.lon) || isNaN(to.lat) || isNaN(to.lon)) {
-            alert(`Could not verify airports: ${flightData.origin} or ${flightData.destination}. Please check the codes.`);
-            setIsVerifying(false);
-            setStatusMsg('');
-            return;
+        const valid = (a) => a && Number.isFinite(a.lat) && Number.isFinite(a.lon);
+        if (!valid(from) || !valid(to)) {
+            const missing = [!valid(from) && flightData.origin, !valid(to) && flightData.destination].filter(Boolean).join(' and ');
+            alert(`Could not find airport ${missing}. Please enter a 3-letter IATA code (e.g. VCE) or 4-letter ICAO code (e.g. LIPZ).`);
+            return false;
+        }
+        if (from.code === to.code) {
+            alert('Origin and destination are the same airport.');
+            return false;
         }
 
         // Build legs array
         let legs = [];
         let totalDistance = 0;
         let allFeatures = [];
-        
-        if (flightData.hasLayover && flightData.viaAirports && flightData.viaAirports.some(v => v.trim())) {
-            // Filter out empty via airports
-            const validVias = flightData.viaAirports.filter(v => v.trim());
-            
+
+        const validVias = (flightData.viaAirports || []).filter(v => v && v.trim());
+        if (flightData.hasLayover && validVias.length > 0) {
             // Verify all via airports
             const viaData = [];
             for (let i = 0; i < validVias.length; i++) {
                 setStatusMsg(`Verifying connection ${i + 1}: ${validVias[i]}...`);
-                const viaAirport = await fetchAirportData(AIRPORTS_DATABASE,validVias[i]);
-                if (!viaAirport || isNaN(viaAirport.lat) || isNaN(viaAirport.lon)) {
-                    alert(`Could not verify connection airport: ${validVias[i]}. Please check the code.`);
-                    setIsVerifying(false);
-                    setStatusMsg('');
-                    return;
+                const viaAirport = await fetchAirportData(AIRPORTS_DATABASE, validVias[i]);
+                if (!valid(viaAirport)) {
+                    alert(`Could not find connection airport ${validVias[i]}. Please check the code.`);
+                    return false;
                 }
                 viaData.push(viaAirport);
             }
-            
+
             // Build legs: origin -> via1 -> via2 -> ... -> destination
             const allStops = [from, ...viaData, to];
             const legAirlines = flightData.legAirlines || [];
             const legAircraftTypes = flightData.legAircraftTypes || [];
             const legServiceClasses = flightData.legServiceClasses || [];
-            
+            const previousLegs = (editing && editing.legs) || [];
+
             for (let i = 0; i < allStops.length - 1; i++) {
                 const legFrom = allStops[i];
                 const legTo = allStops[i + 1];
                 const legDist = calculateDistance(legFrom.lat, legFrom.lon, legTo.lat, legTo.lon);
                 totalDistance += legDist;
-                
-                // Detect landmarks for this leg if requested
+
                 let legFeatures = [];
                 if (flightData.checkLandmarks) {
                     setStatusMsg(`Analyzing leg ${i + 1}: ${legFrom.code} → ${legTo.code}...`);
                     legFeatures = await detectLandmarksHybrid(legFrom, legTo, geocoder, setStatusMsg);
-                    allFeatures = [...new Set([...allFeatures, ...legFeatures])];
+                } else {
+                    // Keep landmarks already known for an unchanged leg.
+                    const same = previousLegs.find(l => l.origin === legFrom.code && l.destination === legTo.code);
+                    if (same && Array.isArray(same.featuresCrossed)) legFeatures = same.featuresCrossed;
                 }
-                
+                allFeatures = [...new Set([...allFeatures, ...legFeatures])];
+
                 legs.push({
                     origin: legFrom.code,
                     destination: legTo.code,
@@ -1737,42 +1323,32 @@ const FlightTracker = () => {
             }
         } else {
             // Single leg flight (no layover)
-            // Check if this is an edit with unchanged route
-            const isEditWithSameRoute = editingFlight && 
-                editingFlight.origin === flightData.origin && 
-                editingFlight.destination === flightData.destination &&
-                !editingFlight.legs; // Only if original was also single-leg
+            const isEditWithSameRoute = editing &&
+                editing.origin === from.code &&
+                editing.destination === to.code &&
+                !(editing.legs && editing.legs.length > 1); // Only if original was also single-leg
 
-            let dist, features;
-            
-            if (isEditWithSameRoute) {
-                dist = editingFlight.distance;
-                features = editingFlight.featuresCrossed || [];
-                setStatusMsg('Route unchanged, keeping landmarks...');
+            const dist = calculateDistance(from.lat, from.lon, to.lat, to.lon);
+            let features;
+
+            if (flightData.checkLandmarks) {
+                features = await detectLandmarksHybrid(from, to, geocoder, setStatusMsg);
+            } else if (isEditWithSameRoute) {
+                features = editing.featuresCrossed || [];
             } else {
-                dist = calculateDistance(from.lat, from.lon, to.lat, to.lon);
-                
-                if (flightData.checkLandmarks) {
-                    features = await detectLandmarksHybrid(from, to, geocoder, setStatusMsg);
-                } else {
-                    const existingRouteFlights = flights.filter(f => 
-                        f.origin === flightData.origin && f.destination === flightData.destination
-                    );
-                    if (existingRouteFlights.length > 0 && existingRouteFlights[0].featuresCrossed) {
-                        features = existingRouteFlights[0].featuresCrossed;
-                        setStatusMsg('Copied landmarks from existing route...');
-                    } else {
-                        features = [];
-                    }
-                }
+                const sameRoute = flightsRef.current.find(f =>
+                    f.origin === from.code && f.destination === to.code &&
+                    !(f.legs && f.legs.length > 1) && f.featuresCrossed && f.featuresCrossed.length > 0
+                );
+                features = sameRoute ? sameRoute.featuresCrossed : [];
             }
-            
+
             totalDistance = dist;
             allFeatures = features;
-            
+
             legs.push({
-                origin: flightData.origin,
-                destination: flightData.destination,
+                origin: from.code,
+                destination: to.code,
                 originCity: from.city,
                 destCity: to.city,
                 originCountry: from.country || '',
@@ -1786,104 +1362,69 @@ const FlightTracker = () => {
                 featuresCrossed: features
             });
         }
-        
+
         // Calculate total passengers from all legs (each leg may have different aircraft)
-        const pax = legs.reduce((sum, leg) => {
-          return sum + getPassengerEstimate(leg.aircraftType);
-        }, 0);
+        const pax = legs.reduce((sum, leg) => sum + getPassengerEstimate(leg.aircraftType), 0);
 
         // Remove form-only fields from the data to be saved
         const { checkLandmarks, hasLayover, viaAirports, legAirlines, legAircraftTypes, legServiceClasses, ...flightDataToSave } = flightData;
 
-	const newRecord = {
-	    ...flightDataToSave,
-	    id: (editingFlight ? flightData.id : null) || generateId(),
-	    date: flightData.date,
-	    returnDate: flightData.returnDate || '',
-	    isRoundTrip: flightData.isRoundTrip || false,
-	    flightNumber: flightData.flightNumber || '',
-	    distance: totalDistance,
-	    originCity: from.city, 
-	    destCity: to.city,
-	    originCountry: from.country || '',
-	    destCountry: to.country || '',
-	    originContinent: getContinent(from.country),
-	    destContinent: getContinent(to.country),
-	    featuresCrossed: allFeatures,
-	    landmarkVersion: flightData.checkLandmarks ? LANDMARK_DETECTION_VERSION : (flightData.landmarkVersion || 1), // Track landmark version
-	    passengerCount: pax,
-	    legs: legs,
-	    legCount: legs.length,
-	    schemaVersion: CURRENT_SCHEMA_VERSION
-	};
-        
-        
-        // Debug log for round trips
-        if (newRecord.isRoundTrip) {
-            console.log('Saving round trip flight:', newRecord.origin, '⇄', newRecord.destination, 'dates:', newRecord.date, '-', newRecord.returnDate);
-        }
+        const base = editing || {};
+        const landmarksKnown = flightData.checkLandmarks || allFeatures.length > 0;
+        const newRecord = {
+            ...base,                 // keeps notes and anything else the form does not edit
+            ...flightDataToSave,
+            id: (editing && editing.id) || generateId(),
+            origin: from.code,       // canonical code, whatever was typed ("vce", "(VCE)", "LIPZ")
+            destination: to.code,
+            date: flightData.date || '',
+            returnDate: flightData.isRoundTrip ? (flightData.returnDate || '') : '',
+            isRoundTrip: flightData.isRoundTrip || false,
+            flightNumber: (flightData.flightNumber || '').replace(/\s+/g, '').toUpperCase(),
+            distance: totalDistance,
+            originCity: from.city,
+            destCity: to.city,
+            originCountry: from.country || '',
+            destCountry: to.country || '',
+            originContinent: getContinent(from.country),
+            destContinent: getContinent(to.country),
+            featuresCrossed: allFeatures,
+            landmarkVersion: flightData.checkLandmarks
+                ? LANDMARK_DETECTION_VERSION
+                : (landmarksKnown ? (base.landmarkVersion || 1) : 0),
+            passengerCount: pax,
+            legs: legs,
+            legCount: legs.length,
+            schemaVersion: CURRENT_SCHEMA_VERSION
+        };
 
-        // Read current flights from localStorage (kept in sync with Firestore on login).
-        // Fall back to the React state to prevent data loss if localStorage is empty.
-        const lsFlights = JSON.parse(localStorage.getItem('flights-data') || 'null');
-        const currentFlights = (lsFlights && lsFlights.length > 0) ? lsFlights : flights;
-        const updated = isImport 
-            ? [newRecord, ...currentFlights] 
-            : (editingFlight ? currentFlights.map(f => f.id === editingFlight.id ? newRecord : f) : [newRecord, ...currentFlights]);
-        
-        // Debug log the actual record being saved
-        console.log('Saving flight record to localStorage:', {
-            id: newRecord.id,
-            route: `${newRecord.origin} → ${newRecord.destination}`,
-            isRoundTrip: newRecord.isRoundTrip,
-            returnDate: newRecord.returnDate,
-            date: newRecord.date
-        });
-        
-        // Save to both state and localStorage
-        setFlights(updated);
-        localStorage.setItem('flights-data', JSON.stringify(updated));
-        
-        // Register flight to shared registry if user opted in and has flight number
-        if (authUser && flightMatchingOptIn && newRecord.flightNumber && newRecord.date) {
+        const currentFlights = flightsRef.current;
+        const isEdit = Boolean(editing) && currentFlights.some(f => f.id === editing.id);
+        const updated = isEdit
+            ? currentFlights.map(f => (f.id === editing.id ? newRecord : f))
+            : [newRecord, ...currentFlights];
+
+        commitFlights(updated);
+
+        // Keep the shared registry in step (only for users who opted in)
+        if (authUser && flightMatchingOptIn) {
           try {
-            const flightKey = `${newRecord.flightNumber}_${newRecord.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-            const registryRef = doc(db, 'flightRegistry', flightKey);
-            const registryDoc = await getDoc(registryRef);
-            
-            const userEntry = {
-              uid: authUser.uid,
-              nickname: nickname || authUser.displayName || 'Anonymous',
-              addedAt: new Date().toISOString()
-            };
-            
-            if (registryDoc.exists()) {
-              const existing = registryDoc.data().passengers || [];
-              if (!existing.some(p => p.uid === authUser.uid)) {
-                await updateDoc(registryRef, { passengers: [...existing, userEntry] });
-              }
-            } else {
-              await setDoc(registryRef, {
-                flightNumber: newRecord.flightNumber,
-                date: newRecord.date,
-                passengers: [userEntry]
-              });
+            if (isEdit && registryKey(editing) && registryKey(editing) !== registryKey(newRecord) &&
+                !updated.some(f => registryKey(f) === registryKey(editing))) {
+              await leaveFlightRegistry(editing);
             }
-            // Refresh matches
-            checkFlightMatches();
+            if (registryKey(newRecord)) await joinFlightRegistry(newRecord);
           } catch (regError) {
-            console.error('Error registering flight:', regError);
+            console.error('Error registering flight:', regError.code || regError.message);
           }
         }
-        
-        if (isImport) setSuggestedFlights(prev => prev.filter(f => f.id !== flightData.id));
-        
-        // Only reset form if not skipping (for round trip handling)
+
+        // Only reset form if not skipping (imports never touch the form)
         if (!skipFormReset) {
           setShowForm(false);
           setEditingFlight(null);
-          setFormData({ 
-              origin: '', destination: '', date: '', returnDate: '', flightNumber: '', aircraftType: '', airline: '', 
+          setFormData({
+              origin: '', destination: '', date: '', returnDate: '', flightNumber: '', aircraftType: '', airline: '',
               serviceClass: 'Economy', checkLandmarks: false, hasLayover: false, isRoundTrip: false,
               viaAirports: [''], legAirlines: ['', ''], legAircraftTypes: ['', ''], legServiceClasses: ['Economy', 'Economy'],
               paymentType: 'money', paymentAmount: ''
@@ -1891,12 +1432,14 @@ const FlightTracker = () => {
           setAirportSuggestions([]);
           setActiveAirportField(null);
         }
+        return true;
     } catch (e) {
-        console.error(e);
+        console.error('Error saving flight:', e.message);
         if (skipStatusReset) {
             throw e; // Rethrow to let parent handle it
         }
-        alert("Error saving flight. Check console for details.");
+        alert("Error saving flight. Please try again.");
+        return false;
     } finally {
         if (!skipStatusReset) {
             setIsVerifying(false);
@@ -1907,24 +1450,24 @@ const FlightTracker = () => {
 
   const handleSubmit = async (e) => {
       e.preventDefault();
-      
-      // Debug log for round trip submission
-      console.log('Form submission - isRoundTrip:', formData.isRoundTrip, 'returnDate:', formData.returnDate);
-      
+      if (isVerifying) return; // already saving
+
+      if (formData.isRoundTrip && formData.returnDate && formData.date && formData.returnDate < formData.date) {
+        alert('The return date cannot be before the departure date.');
+        return;
+      }
+
       // For round trips, we save as a single flight record with isRoundTrip flag
       // The distance will be for one way, but stats will count it as 2x
       const dataToSave = {
         ...formData,
         id: editingFlight ? editingFlight.id : null,
-        // Keep isRoundTrip flag and returnDate in the saved record
       };
-      
-      console.log('Data to save:', dataToSave.origin, dataToSave.destination, 'isRoundTrip:', dataToSave.isRoundTrip);
-      
+
       handleSaveOrImport(dataToSave);
   };
 
-  
+
   // All derived stats (totals, unique counts, groupings) computed via custom hook
   const {
     totalFlightLegs, totalMiles, totalPassengers,
@@ -1946,23 +1489,7 @@ const FlightTracker = () => {
   
   // Handler to copy/duplicate a flight
   const handleUpdateFlightNotes = async (flightId, notes) => {
-    let updated;
-    setFlights(prev => {
-      updated = prev.map(f => f.id === flightId ? { ...f, notes } : f);
-      return updated;
-    });
-    await new Promise(r => setTimeout(r, 0));
-    if (updated) {
-      localStorage.setItem('flights-data', JSON.stringify(updated));
-    }
-    if (authUser && updated) {
-      try {
-        const userDocRef = doc(db, 'users', authUser.uid);
-        await updateDoc(userDocRef, { flights: updated });
-      } catch (error) {
-        console.error('Error saving flight notes to Firestore:', error);
-      }
-    }
+    commitFlights(flightsRef.current.map(f => (f.id === flightId ? { ...f, notes } : f)));
   };
 
   const handleCopyFlight = (flight) => {
@@ -1973,7 +1500,7 @@ const FlightTracker = () => {
     
     if (hasMultipleLegs) {
       // Extract via airports and leg details from legs
-      const viaAirports = flight.legs.slice(1, -1).map(leg => leg.origin);
+      const viaAirports = flight.legs.slice(1).map(leg => leg.origin);
       const legAirlines = flight.legs.map(leg => leg.airline || '');
       const legAircraftTypes = flight.legs.map(leg => leg.aircraftType || '');
       const legServiceClasses = flight.legs.map(leg => leg.serviceClass || 'Economy');
@@ -1985,6 +1512,7 @@ const FlightTracker = () => {
         aircraftType: '',
         serviceClass: 'Economy',
         date: '', // Clear date so user must enter new one
+        flightNumber: '',
         returnDate: '',
         checkLandmarks: false,
         hasLayover: true,
@@ -2005,6 +1533,7 @@ const FlightTracker = () => {
         aircraftType: flight.aircraftType || (singleLeg ? singleLeg.aircraftType : '') || '',
         serviceClass: flight.serviceClass || (singleLeg ? singleLeg.serviceClass : '') || 'Economy',
         date: '', // Clear date so user must enter new one
+        flightNumber: '',
         returnDate: '',
         checkLandmarks: false,
         hasLayover: false,
@@ -2030,7 +1559,8 @@ const FlightTracker = () => {
     if (hasMultipleLegs) {
       // Reverse the entire route: destination becomes origin, via airports are reversed
       const reversedLegs = [...flight.legs].reverse();
-      const viaAirports = reversedLegs.slice(1, -1).map(leg => leg.destination);
+      // Reversed route D→C→B→A stops at the origin of every original leg but the first.
+      const viaAirports = reversedLegs.slice(0, -1).map(leg => leg.origin);
       const legAirlines = reversedLegs.map(leg => leg.airline || '');
       const legAircraftTypes = reversedLegs.map(leg => leg.aircraftType || '');
       const legServiceClasses = reversedLegs.map(leg => leg.serviceClass || 'Economy');
@@ -2042,6 +1572,7 @@ const FlightTracker = () => {
         aircraftType: '',
         serviceClass: 'Economy',
         date: '', // Clear date so user must enter new one
+        flightNumber: '',
         returnDate: '',
         checkLandmarks: false,
         hasLayover: true,
@@ -2062,6 +1593,7 @@ const FlightTracker = () => {
         aircraftType: flight.aircraftType || (singleLeg ? singleLeg.aircraftType : '') || '',
         serviceClass: flight.serviceClass || (singleLeg ? singleLeg.serviceClass : '') || 'Economy',
         date: '', // Clear date so user must enter new one
+        flightNumber: '',
         returnDate: '',
         checkLandmarks: false,
         hasLayover: false,
@@ -2140,40 +1672,17 @@ const FlightTracker = () => {
 
   // Handler to delete a specific flight by unique ID
   const handleDeleteFlight = async (flightId) => {
-    if (!flightId) {
-      console.error('Cannot delete flight: no valid ID provided');
-      return;
-    }
-
+    if (!flightId) return;
     if (!window.confirm('Delete this flight?')) return;
 
-    console.log('Deleting flight with ID:', flightId);
+    const target = flightsRef.current.find(x => x.id === flightId);
+    const updated = flightsRef.current.filter(x => x.id !== flightId);
+    commitFlights(updated);
 
-    // Use functional update to avoid stale closure issues
-    let updated;
-    setFlights(prev => {
-      updated = prev.filter(x => x.id !== flightId);
-      console.log('Deleted flights:', prev.length - updated.length, 'of', prev.length);
-      return updated;
-    });
-
-    // Wait a tick so the functional update has settled
-    await new Promise(r => setTimeout(r, 0));
-
-    // Persist to localStorage
-    if (updated) {
-      localStorage.setItem('flights-data', JSON.stringify(updated));
-    }
-
-    // If user is authenticated, immediately update Firestore
-    if (authUser && updated) {
-      try {
-        const userDocRef = doc(db, 'users', authUser.uid);
-        await updateDoc(userDocRef, { flights: updated });
-        console.log('Flight deleted from Firestore');
-      } catch (error) {
-        console.error('Error deleting flight from Firestore:', error);
-      }
+    // Stop listing the user as a passenger of a flight they no longer have.
+    if (target && authUser && flightMatchingOptIn && registryKey(target) &&
+        !updated.some(f => registryKey(f) === registryKey(target))) {
+      try { await leaveFlightRegistry(target); } catch (e) { console.error('Registry update failed:', e.code || e.message); }
     }
   };
 
@@ -2438,14 +1947,15 @@ const FlightTracker = () => {
           
           <button
             onClick={handleGmailImport}
-            disabled={!gapiInited || importing}
-            title="Import flights from your Gmail inbox"
-            style={{ background: '#4285F4', color: '#fff', border: 'none', padding: '8px 12px', borderRadius: '8px', cursor: gapiInited && !importing ? 'pointer' : 'not-allowed', fontWeight: 'bold', fontSize: '13px', display: 'flex', gap: '6px', alignItems:'center', lineHeight: '18px', opacity: gapiInited && !importing ? 1 : 0.6 }}
+            disabled={importing}
+            title="Find flight confirmations in your Gmail (read in your browser only)"
+            style={{ background: '#4285F4', color: '#fff', border: 'none', padding: '8px 12px', borderRadius: '8px', cursor: !importing ? 'pointer' : 'not-allowed', fontWeight: 'bold', fontSize: '13px', display: 'flex', gap: '6px', alignItems:'center', lineHeight: '18px', opacity: !importing ? 1 : 0.6 }}
           >
             {importing ? <Loader2 className="animate-spin" size={18}/> : <Mail size={18}/>}
             {importing ? "Scanning..." : "Add Flights from Gmail"}
           </button>
           <button onClick={() => {
+            if (!authUser) { openAuthModal('login'); return; }
             setEditingFlight(null);
             setFormData({
               origin: '', destination: '', date: '', returnDate: '', flightNumber: '', aircraftType: '', airline: '',
@@ -2498,8 +2008,8 @@ const FlightTracker = () => {
         }}>
           <AlertCircle size={20} color="#d97706" />
           <div style={{ flex: 1, minWidth: '200px' }}>
-            <strong style={{ color: '#92400e' }}>Your data is stored locally.</strong>
-            <span style={{ color: '#a16207', marginLeft: '8px' }}>Sign up to sync your flights across devices and never lose your data.</span>
+            <strong style={{ color: '#92400e' }}>Sign in to start your logbook.</strong>
+            <span style={{ color: '#a16207', marginLeft: '8px' }}>Your flights are saved to your account so you can reach them from any device.</span>
           </div>
           <button 
             onClick={() => openAuthModal('signup')}
@@ -2519,9 +2029,24 @@ const FlightTracker = () => {
         </div>
       )}
 
+      {saveError && (
+        <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', color: '#991b1b', fontSize: '13px' }}>
+          <AlertCircle size={18} style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1 }}>{saveError}</span>
+          <button type="button" onClick={() => authUser && flushFlights(authUser.uid)} style={{ background: '#fff', border: '1px solid #fecaca', color: '#991b1b', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>Retry</button>
+        </div>
+      )}
+
       {/* Gmail Import Progress Modal */}
+      {showGmailRange && (
+        <GmailDateRangeModal
+          onCancel={() => setShowGmailRange(false)}
+          onSearch={startGmailScan}
+        />
+      )}
+
       {importProgress.show && (
-        <GmailImportProgressModal importProgress={importProgress} />
+        <GmailImportProgressModal importProgress={importProgress} onCancel={cancelGmailScan} />
       )}
 
       {showImport && (
@@ -2531,6 +2056,7 @@ const FlightTracker = () => {
           setShowImport={setShowImport}
           handleDeleteSuggestion={handleDeleteSuggestion}
           handleSaveOrImport={handleSaveOrImport}
+          importSummary={importSummary}
         />
       )}
 
