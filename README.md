@@ -401,6 +401,12 @@ npm test        # parser, Gmail import and airport-table unit tests (Vitest)
 npm run lint    # ESLint: undefined names, unused imports, React hook mistakes
 ```
 
+`npm run deploy` runs the lint and the tests first and publishes only if both pass.
+
+```bash
+npm run deploy
+```
+
 Security rules (needs Java 21+; `npm i --no-save firebase-tools@13 @firebase/rules-unit-testing`):
 
 ```bash
