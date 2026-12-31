@@ -11,7 +11,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, applyActionCode } from 'firebase/auth';
 import net from 'net';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, arrayUnion, writeBatch } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
 
 const PROJECT = 'demo-logbook';
@@ -48,6 +48,16 @@ const register = async (email, extra = {}) => {
   return user.uid;
 };
 
+// joining a flight: the entry plus one unit of the daily allowance (see firestore.rules)
+let joined = {};
+const join = async (uid, key, nickname) => {
+  joined[uid] = (joined[uid] || 0) + 1;
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'registryQuota', uid), { day: Math.floor(Date.now() / 86400000), count: joined[uid], lastKey: key });
+  batch.set(doc(db, 'flightRegistry', key, 'passengers', uid), { uid, nickname, addedAt: 'now' });
+  await batch.commit();
+};
+
 const FLIGHT = { id: '1', flightNumber: 'LH 325', date: '2026-12-27', origin: 'VCE', destination: 'FRA' };
 const KEY = 'LH325_2026-12-27';
 
@@ -58,14 +68,15 @@ const alice = await register('alice@example.com', { flights: [FLIGHT, { id: '2',
 
 // alice is still signed in: leaderboard entry, passenger-finder entry, a chat with bob
 await setDoc(doc(db, 'publicStats', alice), { displayName: 'Alice', totalMiles: 10, totalFlights: 2, uniqueCountries: 2, uniqueAirports: 3, totalCO2: 5, updatedAt: 'now' });
-await setDoc(doc(db, 'flightRegistry', KEY, 'passengers', alice), { uid: alice, nickname: 'Alice', addedAt: 'now' });
+await join(alice, KEY, 'Alice');
 // …and an entry for a flight she has since removed from her logbook
-await setDoc(doc(db, 'flightRegistry', 'AZ610_2025-05-05', 'passengers', alice), { uid: alice, nickname: 'Alice', addedAt: 'then' });
-const chatId = [alice, bob].sort().join('_');
-await setDoc(doc(db, 'chats', chatId), { participants: [alice, bob], messages: [] });
-await updateDoc(doc(db, 'chats', chatId), { messages: arrayUnion({ from: alice, nickname: 'Alice', text: 'hello', ts: 'now' }) });
+await join(alice, 'AZ610_2025-05-05', 'Alice');
 await login('bob@example.com');
-await setDoc(doc(db, 'flightRegistry', KEY, 'passengers', bob), { uid: bob, nickname: 'Bob', addedAt: 'now' });
+await join(bob, KEY, 'Bob');
+await login('alice@example.com');
+const chatId = [alice, bob].sort().join('_');
+await setDoc(doc(db, 'chats', chatId), { participants: [alice, bob], messages: [], flightKey: KEY });
+await updateDoc(doc(db, 'chats', chatId), { messages: arrayUnion({ from: alice, nickname: 'Alice', text: 'hello', ts: 'now' }) });
 ok('test data is in place', (await exists(`users/${alice}`)) && (await exists(`publicStats/${alice}`)) && (await exists(`flightRegistry/${KEY}/passengers/${alice}`)) && (await exists(`chats/${chatId}`)));
 
 // who may call it
@@ -83,7 +94,7 @@ await refused('the admin cannot delete their own account', deleteUser({ uid: adm
 
 // the real thing
 const result = (await deleteUser({ uid: alice })).data;
-ok('reports what it removed', result.accountDeleted === true && result.logbookDeleted === true && result.registryEntries === 2 && result.chats === 1, JSON.stringify(result));
+ok('reports what it removed', result.accountDeleted === true && result.logbookDeleted === true && result.registryEntries === 2 && result.chats === 1 && !(await exists(`registryQuota/${alice}`)), JSON.stringify(result));
 ok('logbook is gone', !(await exists(`users/${alice}`)));
 ok('leaderboard entry is gone', !(await exists(`publicStats/${alice}`)));
 ok('passenger-finder entry is gone', !(await exists(`flightRegistry/${KEY}/passengers/${alice}`)));

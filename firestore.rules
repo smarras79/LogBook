@@ -128,6 +128,39 @@ service cloud.firestore {
     // can add, change or remove anyone else's. The passengers of a flight can be
     // read only by someone who has registered on that same flight, and flights
     // cannot be listed, so nobody can browse who flew where.
+    function validPassengerEntry(flightKey) {
+      return flightKey.size() <= 60 &&
+        request.resource.data.keys().hasOnly(['uid', 'nickname', 'addedAt']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.nickname is string &&
+        request.resource.data.nickname.size() <= 60 &&
+        request.resource.data.addedAt is string &&
+        request.resource.data.addedAt.size() <= 40;
+    }
+
+    // Days since 1970 (UTC), by the server's clock.
+    function dayNumber() {
+      return int(request.time.toMillis() / 86400000);
+    }
+
+    // Daily allowance for joining flights in the passenger finder: a counter
+    // that can only go up by one per request and starts again each day.
+    match /registryQuota/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow create, update: if verified() && request.auth.uid == userId &&
+        request.resource.data.keys().hasOnly(['day', 'count', 'lastKey']) &&
+        request.resource.data.day == dayNumber() &&
+        request.resource.data.lastKey is string &&
+        request.resource.data.lastKey.size() <= 60 &&
+        request.resource.data.count is int &&
+        request.resource.data.count >= 1 &&
+        request.resource.data.count <= 300 &&
+        ((resource == null || resource.data.day != dayNumber())
+          ? request.resource.data.count == 1
+          : request.resource.data.count == resource.data.count + 1);
+      allow delete: if false;
+    }
+
     match /flightRegistry/{flightKey} {
       // Documents of the previous layout (one shared list per flight, writable
       // by anyone) are no longer readable or writable; the admin can remove them.
@@ -135,18 +168,23 @@ service cloud.firestore {
       allow delete: if isAdminUser();
 
       match /passengers/{passengerId} {
-        allow read: if signedIn() && (
+        allow read: if verified() && (
           request.auth.uid == passengerId ||
           exists(/databases/$(database)/documents/flightRegistry/$(flightKey)/passengers/$(request.auth.uid))
         );
-        allow create, update: if verified() && request.auth.uid == passengerId &&
-          flightKey.size() <= 60 &&
-          request.resource.data.keys().hasOnly(['uid', 'nickname', 'addedAt']) &&
-          request.resource.data.uid == request.auth.uid &&
-          request.resource.data.nickname is string &&
-          request.resource.data.nickname.size() <= 60 &&
-          request.resource.data.addedAt is string &&
-          request.resource.data.addedAt.size() <= 40;
+        // Joining a flight costs one unit of the daily allowance (see
+        // registryQuota below), written in the same request and naming this
+        // flight, so nobody can sign up for flights by the thousand to see
+        // who else is listed.
+        allow create: if verified() && request.auth.uid == passengerId &&
+          validPassengerEntry(flightKey) &&
+          getAfter(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.lastKey == flightKey &&
+          getAfter(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.day == dayNumber() &&
+          (!exists(/databases/$(database)/documents/registryQuota/$(request.auth.uid)) ||
+            get(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.day != dayNumber() ||
+            getAfter(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.count ==
+              get(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.count + 1);
+        allow update: if verified() && request.auth.uid == passengerId && validPassengerEntry(flightKey);
         allow delete: if signedIn() && (request.auth.uid == passengerId || isAdminUser());
       }
     }
@@ -178,10 +216,15 @@ service cloud.firestore {
       allow list: if false;
 
       // A chat is opened by one of its two participants, with the other being
-      // someone who opted in to be found, and starts empty or with one message
-      // written by the opener.
+      // someone who opted in to be found and who is listed on a flight the
+      // opener is listed on too. It starts empty or with one message written
+      // by the opener.
       allow create: if verified() &&
-        request.resource.data.keys().hasOnly(['participants', 'messages']) &&
+        request.resource.data.keys().hasOnly(['participants', 'messages', 'flightKey']) &&
+        request.resource.data.flightKey is string &&
+        request.resource.data.flightKey.size() <= 60 &&
+        exists(/databases/$(database)/documents/flightRegistry/$(request.resource.data.flightKey)/passengers/$(request.resource.data.participants[0])) &&
+        exists(/databases/$(database)/documents/flightRegistry/$(request.resource.data.flightKey)/passengers/$(request.resource.data.participants[1])) &&
         request.resource.data.participants is list &&
         request.resource.data.participants.size() == 2 &&
         request.resource.data.participants[0] != request.resource.data.participants[1] &&

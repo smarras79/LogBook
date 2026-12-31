@@ -22,7 +22,8 @@ import {
   collection,
   getDocs,
   arrayUnion,
-  deleteDoc
+  deleteDoc,
+  writeBatch
 } from 'firebase/firestore';
 
 // App modules
@@ -521,14 +522,35 @@ const FlightTracker = () => {
   // removes only their own entry; the database refuses anything else.
   const registryEntryRef = (key) => doc(db, 'flightRegistry', key, 'passengers', authUser.uid);
 
+  // Joining a flight uses one unit of a daily allowance that the database
+  // enforces (firestore.rules), so that nobody can list themselves on flights
+  // by the thousand to see who else is on them. Returns false when today's
+  // allowance is used up; the remaining flights are added on a later day.
+  const REGISTRY_DAILY_LIMIT = 300;
   const joinFlightRegistry = async (flight) => {
     const key = registryKey(flight);
-    if (!authUser || !key || !emailVerified) return;
-    await setDoc(registryEntryRef(key), {
+    if (!authUser || !key || !emailVerified) return true;
+    const entryRef = registryEntryRef(key);
+    const entry = {
       uid: authUser.uid,
       nickname: String(nickname || 'Anonymous').slice(0, 60),
       addedAt: new Date().toISOString()
-    });
+    };
+    const existing = await getDoc(entryRef);
+    if (existing.exists()) {
+      if (existing.data().nickname !== entry.nickname) await setDoc(entryRef, { ...entry, addedAt: existing.data().addedAt || entry.addedAt });
+      return true;
+    }
+    const quotaRef = doc(db, 'registryQuota', authUser.uid);
+    const today = Math.floor(Date.now() / 86400000);
+    const quota = await getDoc(quotaRef);
+    const used = quota.exists() && quota.data().day === today ? (quota.data().count || 0) : 0;
+    if (used >= REGISTRY_DAILY_LIMIT) return false;
+    const batch = writeBatch(db);
+    batch.set(quotaRef, { day: today, count: used + 1, lastKey: key });
+    batch.set(entryRef, entry);
+    await batch.commit();
+    return true;
   };
 
   const leaveFlightRegistry = async (flight) => {
@@ -548,13 +570,17 @@ const FlightTracker = () => {
       await updateDoc(userDocRef, { flightMatchingOptIn: newValue });
 
       const flightsWithNumbers = flightsRef.current.filter(f => f.flightNumber && f.date);
+      let waiting = 0;
       for (const flight of flightsWithNumbers) {
         try {
-          if (newValue) await joinFlightRegistry(flight);
-          else await leaveFlightRegistry(flight);
+          if (!newValue) await leaveFlightRegistry(flight);
+          else if (waiting > 0 || !(await joinFlightRegistry(flight))) waiting += 1;
         } catch (e) {
           console.error('Flight registry update failed:', e.code || e.message);
         }
+      }
+      if (waiting > 0) {
+        showToast('Passenger finder is switched on', { detail: `${REGISTRY_DAILY_LIMIT} flights can be listed per day; the remaining ${waiting} are added automatically over the next days.`, duration: 9000 });
       }
 
       setFlightMatchingOptIn(newValue);
@@ -576,6 +602,7 @@ const FlightTracker = () => {
     const matches = {};
     const fellowPassengersData = [];
     const myUid = String(authUser.uid);
+    let quotaReached = false; // today's allowance for joining flights is used up
     const flightsWithNumbers = flightsRef.current.filter(f => f.flightNumber && f.date);
 
     for (const flight of flightsWithNumbers) {
@@ -590,7 +617,7 @@ const FlightTracker = () => {
           // Only registered passengers may see a flight's list. Our entry is
           // missing (e.g. it was stored in the previous layout): add it, retry.
           if (e.code !== 'permission-denied') throw e;
-          await joinFlightRegistry(flight);
+          if (quotaReached || !(await joinFlightRegistry(flight))) { quotaReached = true; continue; }
           snap = await getDocs(passengersRef);
         }
         const others = snap.docs.map(d => d.data()).filter(p => p && String(p.uid) !== myUid);
@@ -658,7 +685,8 @@ const FlightTracker = () => {
   const openChat = (passenger) => {
     if (!authUser) return;
     if (!requireVerifiedEmail('sending messages')) return;
-    setChatPartner({ uid: passenger.uid, nickname: passenger.nickname || 'Anonymous Traveler' });
+    const sharedFlight = registryKey(passenger);
+    setChatPartner({ uid: passenger.uid, nickname: passenger.nickname || 'Anonymous Traveler', flightKey: sharedFlight });
     setChatMessages([]);
     setChatInput('');
     setChatError('');
@@ -680,7 +708,8 @@ const FlightTracker = () => {
         if (!chatDoc.exists()) {
           await setDoc(chatDocRef, {
             participants: [authUser.uid, passenger.uid],
-            messages: []
+            messages: [],
+            flightKey: sharedFlight
           });
         } else {
           // Show existing messages immediately
@@ -771,7 +800,8 @@ const FlightTracker = () => {
         try {
           await setDoc(chatDocRef, {
             participants: [authUser.uid, chatPartner.uid],
-            messages: [newMsg]
+            messages: [newMsg],
+            flightKey: chatPartner.flightKey || ''
           });
         } catch (e2) {
           console.error('Error creating chat:', e2);

@@ -99,7 +99,7 @@ exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2 }, a
   // Private chats this user took part in (their messages go with them).
   const chats = await db.collection('chats').where('participants', 'array-contains', uid).get();
 
-  await deleteInBatches(db, [...registryRefs, ...chats.docs.map(d => d.ref), db.doc(`publicStats/${uid}`), db.doc(`mailLimits/${uid}`), userRef]);
+  await deleteInBatches(db, [...registryRefs, ...chats.docs.map(d => d.ref), db.doc(`publicStats/${uid}`), db.doc(`mailLimits/${uid}`), db.doc(`registryQuota/${uid}`), userRef]);
 
   return {
     accountDeleted,

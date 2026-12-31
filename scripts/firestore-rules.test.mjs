@@ -3,7 +3,7 @@
 //   npx firebase emulators:exec --only firestore --project demo-logbook "node scripts/firestore-rules.test.mjs"
 // (needs Java 21+; with newer firebase-tools, Java 25)
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, arrayUnion } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, arrayUnion, writeBatch } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-logbook', firestore: { rules: fs.readFileSync(new URL('../firestore.rules', import.meta.url),'utf8'), host:'127.0.0.1', port:8085 } });
 let pass=0, fail=0;
@@ -78,8 +78,40 @@ await t('admin deletes stats', assertSucceeds(deleteDoc(doc(admin,'publicStats/a
 // registry: one entry per passenger, owned by that passenger
 const FL = 'flightRegistry/LH325_2026-12-27';
 const entry = (uid) => ({ uid, nickname: uid, addedAt: 'now' });
-await t('registry: join', assertSucceeds(setDoc(doc(alice, FL + '/passengers/alice'), entry('alice'))));
-await t('registry: join (bob)', assertSucceeds(setDoc(doc(bob, FL + '/passengers/bob'), entry('bob'))));
+// joining = the entry plus one unit of the daily allowance, in one request
+const TODAY = Math.floor(Date.now() / 86400000);
+const join = async (db, uid, key, { count, day = TODAY, lastKey = key, data = entry(uid) } = {}) => {
+  const quota = await getDoc(doc(db, 'registryQuota', uid));
+  const used = quota.exists() && quota.data().day === TODAY ? quota.data().count : 0;
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'registryQuota', uid), { day, count: count ?? used + 1, lastKey });
+  batch.set(doc(db, 'flightRegistry', key, 'passengers', uid), data);
+  return batch.commit();
+};
+const KEY = 'LH325_2026-12-27';
+await t('registry: joining without the allowance is refused', assertFails(setDoc(doc(alice, FL + '/passengers/alice'), entry('alice'))));
+await t('registry: join', assertSucceeds(join(alice, 'alice', KEY)));
+await t('registry: join (bob)', assertSucceeds(join(bob, 'bob', KEY)));
+await t('registry: own entry can be updated (nickname) at no cost', assertSucceeds(setDoc(doc(alice, FL + '/passengers/alice'), { ...entry('alice'), nickname: 'Al' })));
+await t('registry: second flight', assertSucceeds(join(alice, 'alice', 'AZ1_2026-01-01')));
+await t('registry: the allowance cannot be skipped', assertFails(join(alice, 'alice', 'AZ2_2026-01-01', { count: 2 })));
+await t('registry: the allowance cannot be reset', assertFails(join(alice, 'alice', 'AZ2_2026-01-01', { count: 1 })));
+await t('registry: the allowance cannot be dated tomorrow', assertFails(join(alice, 'alice', 'AZ2_2026-01-01', { count: 1, day: TODAY + 1 })));
+await t('registry: one unit pays for one flight only', assertFails((() => {
+  const batch = writeBatch(alice);
+  batch.set(doc(alice, 'registryQuota/alice'), { day: TODAY, count: 3, lastKey: 'AZ2_2026-01-01' });
+  batch.set(doc(alice, 'flightRegistry/AZ2_2026-01-01/passengers/alice'), entry('alice'));
+  batch.set(doc(alice, 'flightRegistry/AZ3_2026-01-01/passengers/alice'), entry('alice'));
+  return batch.commit();
+})()));
+await t('registry: raising the counter alone does not join', assertFails(setDoc(doc(alice, 'flightRegistry/AZ4_2026-01-01/passengers/alice'), entry('alice'))));
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'registryQuota/alice'), { day: TODAY, count: 300, lastKey: 'x' }));
+await t('registry: refused once the daily allowance is used up', assertFails(join(alice, 'alice', 'AZ5_2026-01-01')));
+await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'registryQuota/alice'), { day: TODAY - 1, count: 300, lastKey: 'x' }));
+await t('registry: the allowance starts again the next day', assertSucceeds(join(alice, 'alice', 'AZ5_2026-01-01')));
+await t('registry: the allowance of someone else cannot be read', assertFails(getDoc(doc(bob, 'registryQuota/alice'))));
+await t('registry: the allowance of someone else cannot be written', assertFails(setDoc(doc(bob, 'registryQuota/alice'), { day: TODAY, count: 1, lastKey: 'x' })));
+await t('registry: the allowance cannot be deleted', assertFails(deleteDoc(doc(alice, 'registryQuota/alice'))));
 await t('registry: cannot add someone else', assertFails(setDoc(doc(bob, FL + '/passengers/carol'), entry('carol'))));
 await t('registry: cannot write under own id with another uid', assertFails(setDoc(doc(bob, FL + '/passengers/bob'), entry('alice'))));
 await t('registry: cannot overwrite another passenger', assertFails(setDoc(doc(bob, FL + '/passengers/alice'), entry('alice'))));
@@ -102,14 +134,18 @@ await env.withSecurityRulesDisabled(async c => {
   await updateDoc(doc(c.firestore(),'users/alice'), { flightMatchingOptIn:true });
   await updateDoc(doc(c.firestore(),'users/bob'), { flightMatchingOptIn:true });
 });
+await join(bob, 'bob', KEY).catch(() => {});
 const msg = (from, text='hi') => ({ from, nickname: from, text, ts: 'now' + Math.random() });
 await t('chat existence check by participant', assertSucceeds(getDoc(doc(alice,'chats/alice_bob'))));
 await t('chat existence check by outsider denied', assertFails(getDoc(doc(carolV,'chats/alice_bob'))));
-await t('chat create', assertSucceeds(setDoc(doc(bob,'chats/alice_bob'), { participants:['bob','alice'], messages:[] })));
-await t('chat with someone who did not opt in denied', assertFails(setDoc(doc(alice,'chats/alice_carol'), { participants:['alice','carol'], messages:[] })));
-await t('chat create for others denied', assertFails(setDoc(doc(carolV,'chats/alice_bob2'), { participants:['alice','bob2'], messages:[] })));
-await t('chat create wrong id denied', assertFails(setDoc(doc(carolV,'chats/alice_zed'), { participants:['carol','alice'], messages:[] })));
-await t('chat by unverified account denied', assertFails(setDoc(doc(dave,'chats/alice_dave'), { participants:['alice','dave'], messages:[] })));
+await t('chat without a shared flight denied', assertFails(setDoc(doc(bob,'chats/alice_bob'), { participants:['bob','alice'], messages:[] })));
+await t('chat naming a flight the other is not on denied', assertFails(setDoc(doc(alice,'chats/alice_bob'), { participants:['alice','bob'], messages:[], flightKey:'AZ1_2026-01-01' })));
+await t('chat naming a flight nobody is on denied', assertFails(setDoc(doc(bob,'chats/alice_bob'), { participants:['bob','alice'], messages:[], flightKey:'ZZ9_2026-01-01' })));
+await t('chat create', assertSucceeds(setDoc(doc(bob,'chats/alice_bob'), { participants:['bob','alice'], messages:[], flightKey: KEY })));
+await t('chat with someone who did not opt in denied', assertFails(setDoc(doc(alice,'chats/alice_carol'), { participants:['alice','carol'], messages:[], flightKey: KEY })));
+await t('chat create for others denied', assertFails(setDoc(doc(carolV,'chats/alice_bob2'), { participants:['alice','bob2'], messages:[], flightKey: KEY })));
+await t('chat create wrong id denied', assertFails(setDoc(doc(carolV,'chats/alice_zed'), { participants:['carol','alice'], messages:[], flightKey: KEY })));
+await t('chat by unverified account denied', assertFails(setDoc(doc(dave,'chats/alice_dave'), { participants:['alice','dave'], messages:[], flightKey: KEY })));
 const m1 = msg('alice');
 await t('chat send', assertSucceeds(updateDoc(doc(alice,'chats/alice_bob'), { messages: arrayUnion(m1) })));
 await t('chat reply', assertSucceeds(updateDoc(doc(bob,'chats/alice_bob'), { messages: arrayUnion(msg('bob')) })));
@@ -143,6 +179,7 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(d,'users/erin2'), { ...newUser, email:'erin2@example.com', flightMatchingOptIn:true });
   await setDoc(doc(d,'users/frank2'), { ...newUser, email:'frank2@example.com', flightMatchingOptIn:true });
   await setDoc(doc(d,'users/adminuid'), { ...newUser, email:'simone.marras@gmail.com', isAdmin:true });
+  for (const u of ['erin2','frank2']) await setDoc(doc(d,`flightRegistry/XX1_2026-01-01/passengers/${u}`), { uid:u, nickname:u, addedAt:'now' });
 });
 await t('appointed admin lists users', assertSucceeds(getDocs(collection(dave2,'users'))));
 await t('appointed admin blocks an ordinary user', assertSucceeds(updateDoc(doc(dave2,'users/frank2'), { blocked:true, blockedAt:'now', blockedBy:'dave2' })));
@@ -165,11 +202,12 @@ await t('owner deletes a logbook', assertSucceeds(deleteDoc(doc(admin,'users/gin
 
 // ── a blocked account is blocked in the database, not only on the website ───
 await t('blocked: no leaderboard entry', assertFails(setDoc(doc(frank2,'publicStats/frank2'), { displayName:'F', totalFlights:1 })));
-await t('blocked: cannot join the passenger finder', assertFails(setDoc(doc(frank2,'flightRegistry/XX1_2026-01-01/passengers/frank2'), { uid:'frank2', nickname:'F', addedAt:'now' })));
-await t('blocked: cannot open a chat', assertFails(setDoc(doc(frank2,'chats/erin2_frank2'), { participants:['erin2','frank2'], messages:[] })));
+await t('blocked: cannot join the passenger finder', assertFails(join(frank2, 'frank2', 'XX2_2026-01-01')));
+await t('blocked: cannot see fellow passengers', assertFails(getDocs(collection(frank2,'flightRegistry/XX1_2026-01-01/passengers'))));
+await t('blocked: cannot open a chat', assertFails(setDoc(doc(frank2,'chats/erin2_frank2'), { participants:['erin2','frank2'], messages:[], flightKey:'XX1_2026-01-01' })));
 await t('blocked: can still read the own document', assertSucceeds(getDoc(doc(frank2,'users/frank2'))));
 await t('appointed admin unblocks', assertSucceeds(updateDoc(doc(dave2,'users/frank2'), { blocked:false, blockedAt:null, blockedBy:null })));
-await t('unblocked: can open a chat again', assertSucceeds(setDoc(doc(frank2,'chats/erin2_frank2'), { participants:['erin2','frank2'], messages:[] })));
+await t('unblocked: can open a chat again', assertSucceeds(setDoc(doc(frank2,'chats/erin2_frank2'), { participants:['erin2','frank2'], messages:[], flightKey:'XX1_2026-01-01' })));
 
 // ── switching the passenger finder off stops incoming messages ──────────────
 await t('message while both opted in', assertSucceeds(updateDoc(doc(frank2,'chats/erin2_frank2'), { messages: arrayUnion(msg('frank2','hello')) })));
