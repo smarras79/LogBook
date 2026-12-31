@@ -6,6 +6,8 @@
 // public site — so that one operation lives here, behind an admin check.
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { defineSecret } = require('firebase-functions/params');
+const nodemailer = require('nodemailer');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
@@ -97,7 +99,7 @@ exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2 }, a
   // Private chats this user took part in (their messages go with them).
   const chats = await db.collection('chats').where('participants', 'array-contains', uid).get();
 
-  await deleteInBatches(db, [...registryRefs, ...chats.docs.map(d => d.ref), db.doc(`publicStats/${uid}`), userRef]);
+  await deleteInBatches(db, [...registryRefs, ...chats.docs.map(d => d.ref), db.doc(`publicStats/${uid}`), db.doc(`mailLimits/${uid}`), userRef]);
 
   return {
     accountDeleted,
@@ -105,4 +107,109 @@ exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2 }, a
     registryEntries: registryRefs.length,
     chats: chats.size,
   };
+});
+
+
+// ─── Confirmation email with a button ───────────────────────────────────────
+//
+// Firebase's built-in confirmation email is plain and its text cannot be
+// changed. This function sends the same one-time link in a formatted email,
+// through the mail account configured in two secrets:
+//
+//   npx firebase functions:secrets:set SMTP_USER   (the sending address / login)
+//   npx firebase functions:secrets:set SMTP_PASS   (its app password or SMTP key)
+//
+// Gmail is assumed (smtp.gmail.com:465); another provider is set with
+// SMTP_HOST / SMTP_PORT / SMTP_FROM in functions/.env. The link leads straight
+// to the site, which confirms the address and opens the logbook.
+
+const SMTP_USER = defineSecret('SMTP_USER');
+const SMTP_PASS = defineSecret('SMTP_PASS');
+
+const SITE_URLS = ['https://smarras79.github.io/LogBook/', 'http://localhost:3000/LogBook/'];
+if (process.env.FUNCTIONS_EMULATOR === 'true') SITE_URLS.push('http://localhost:4173/LogBook/');
+
+const RESEND_WAIT_MS = 15000;   // same wait the website shows on its button
+const MAX_EMAILS_PER_DAY = 8;
+
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+const confirmationEmail = (link) => {
+  const href = escapeHtml(link);
+  const text = [
+    'Welcome to LogBook!',
+    '',
+    'Confirm your email address by opening this link:',
+    link,
+    '',
+    'The link opens LogBook directly. If you did not create a LogBook account, you can ignore this email.',
+  ].join('\n');
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f1f5f9;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:32px 12px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:14px;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
+<tr><td style="padding:32px 32px 8px 32px;font-size:22px;font-weight:bold;">Welcome to LogBook ✈</td></tr>
+<tr><td style="padding:8px 32px 24px 32px;font-size:15px;line-height:22px;">Please confirm that this is your email address. One click, and your logbook opens.</td></tr>
+<tr><td align="center" style="padding:0 32px 28px 32px;">
+<a href="${href}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 32px;border-radius:10px;">Confirm my email</a>
+</td></tr>
+<tr><td style="padding:0 32px 32px 32px;font-size:12px;line-height:18px;color:#64748b;">If the button does not work, copy this address into your browser:<br><a href="${href}" style="color:#4f46e5;word-break:break-all;">${href}</a><br><br>If you did not create a LogBook account, you can ignore this email.</td></tr>
+</table>
+</td></tr>
+</table>
+</body></html>`;
+  return { subject: 'Confirm your email for LogBook', text, html };
+};
+
+exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3, secrets: [SMTP_USER, SMTP_PASS] }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const user = await getAuth().getUser(request.auth.uid);
+  if (!user.email) throw new HttpsError('failed-precondition', 'This account has no email address.');
+  if (user.emailVerified) throw new HttpsError('failed-precondition', 'This address is already confirmed.');
+
+  const smtpUser = SMTP_USER.value();
+  const smtpPass = SMTP_PASS.value();
+  if (!smtpUser || !smtpPass) throw new HttpsError('unavailable', 'Email sending is not set up.');
+
+  // Limit how often one account can make the site send email.
+  const db = getFirestore();
+  const limitRef = db.doc(`mailLimits/${user.uid}`);
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(limitRef);
+    const data = snap.exists ? snap.data() : {};
+    const count = data.day === today ? (data.count || 0) : 0;
+    if (data.lastSentAt && now - data.lastSentAt < RESEND_WAIT_MS) throw new HttpsError('resource-exhausted', 'Please wait a few seconds before asking for another email.');
+    if (count >= MAX_EMAILS_PER_DAY) throw new HttpsError('resource-exhausted', 'Too many confirmation emails today. Please try again tomorrow.');
+    tx.set(limitRef, { lastSentAt: now, day: today, count: count + 1 });
+  });
+
+  // The link goes to one of the site's own addresses, never to a caller-chosen one.
+  const asked = request.data && request.data.site;
+  const site = SITE_URLS.includes(asked) ? asked : SITE_URLS[0];
+  const firebaseLink = await getAuth().generateEmailVerificationLink(user.email, { url: site });
+  const code = new URL(firebaseLink).searchParams.get('oobCode');
+  if (!code) throw new HttpsError('internal', 'Could not create the confirmation link.');
+  const link = `${site}?mode=verifyEmail&oobCode=${encodeURIComponent(code)}`;
+
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = Number(process.env.SMTP_PORT) || 465;
+  const local = host === '127.0.0.1' || host === 'localhost';
+  const transport = nodemailer.createTransport({
+    host, port,
+    secure: port === 465,
+    requireTLS: port !== 465 && !local,   // never send the password or the link unencrypted
+    auth: { user: smtpUser, pass: smtpPass },
+    connectionTimeout: 10000, socketTimeout: 15000,
+  });
+  const from = process.env.SMTP_FROM || smtpUser;
+  try {
+    await transport.sendMail({ from: { name: 'LogBook', address: from }, to: user.email, ...confirmationEmail(link) });
+  } catch (e) {
+    console.error('confirmation email not sent:', e && e.code ? e.code : 'error');
+    throw new HttpsError('unavailable', 'The confirmation email could not be sent.');
+  }
+  return { sent: true };
 });

@@ -436,6 +436,21 @@ npx firebase emulators:exec --only firestore --project demo-logbook "node script
 
 Full browser run with a fake mailbox against the emulators: see the header of `scripts/e2e.js`.
 
+### Confirmation email with a button
+
+New password accounts get a "Confirm my email" message. It is sent by the `sendVerificationEmail` Cloud Function through a mail account you configure once; its button opens the site directly, which confirms the address and shows the logbook. If the function or the mail account is missing, Firebase's own plain confirmation email is sent instead.
+
+Setup with a Gmail account (any SMTP provider works):
+
+1. On the sending Google account: turn on 2-Step Verification, then create an **app password** (Google Account → Security → App passwords).
+2. Store the login and the app password as secrets (you are asked to type each value; it is never written to the repository):
+   `npx firebase functions:secrets:set SMTP_USER` (the full sending address) and `npx firebase functions:secrets:set SMTP_PASS` (the app password).
+3. `npx firebase deploy --only functions`
+
+For another provider, create `functions/.env` with `SMTP_HOST=…`, `SMTP_PORT=…` (465 or 587) and, if the sending address differs from the login, `SMTP_FROM=…`.
+
+Each account can request a confirmation email at most once every 15 seconds and 8 times a day.
+
 After changing `firestore.rules` or `firestore.indexes.json`, publish them with `npx firebase deploy --only firestore`.
 
 Who can do what, enforced by the rules and the Cloud Function (not by the website):

@@ -2,10 +2,16 @@
 //
 //   npx firebase emulators:exec --only auth,firestore,functions --project demo-logbook "node scripts/functions.test.mjs"
 //
+// For the confirmation-email checks the emulator needs a mail account that points
+// at the fake mail server started below:
+//   functions/.secret.local:  SMTP_USER=sender@example.com  and  SMTP_PASS=test-password
+//   functions/.env.local:     SMTP_HOST=127.0.0.1  and  SMTP_PORT=2525
+//
 // (functions/ needs its dependencies first: cd functions && npm install)
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, applyActionCode } from 'firebase/auth';
+import net from 'net';
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
 
 const PROJECT = 'demo-logbook';
@@ -117,6 +123,74 @@ ok('…and nothing was removed', (await accountExists(dora)) && (await exists(`u
 await login('simone.marras@gmail.com');
 const byOwner = (await deleteUser({ uid: carl })).data;
 ok('the site owner can delete an admin', byOwner.accountDeleted === true && !(await accountExists(carl)));
+
+// ── confirmation email with a button ────────────────────────────────────────
+// a minimal mail server that accepts everything and keeps the messages
+const mails = [];
+const smtp = net.createServer((socket) => {
+  let buffer = '', inData = false, mail = { to: '', auth: '', raw: '' };
+  socket.write('220 test\r\n');
+  socket.on('data', (chunk) => {
+    buffer += chunk.toString('utf8');
+    for (;;) {
+      if (inData) {
+        const end = buffer.indexOf('\r\n.\r\n');
+        if (end < 0) return;
+        mail.raw = buffer.slice(0, end); buffer = buffer.slice(end + 5); inData = false;
+        mails.push(mail); mail = { to: '', auth: mail.auth, raw: '' };
+        socket.write('250 ok\r\n');
+        continue;
+      }
+      const nl = buffer.indexOf('\r\n');
+      if (nl < 0) return;
+      const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 2);
+      const verb = line.slice(0, 4).toUpperCase();
+      if (verb === 'EHLO') socket.write('250-test\r\n250 AUTH PLAIN\r\n');
+      else if (verb === 'AUTH') { mail.auth = Buffer.from(line.split(' ')[2] || '', 'base64').toString('utf8'); socket.write('235 ok\r\n'); }
+      else if (verb === 'RCPT') { mail.to = line; socket.write('250 ok\r\n'); }
+      else if (verb === 'DATA') { inData = true; socket.write('354 go\r\n'); }
+      else if (verb === 'QUIT') { socket.write('221 bye\r\n'); socket.end(); }
+      else socket.write('250 ok\r\n');
+    }
+  });
+  socket.on('error', () => {});
+});
+await new Promise((resolve) => smtp.listen(2525, '127.0.0.1', resolve));
+const decodeQP = (raw) => raw.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+const sendMail = httpsCallable(functions, 'sendVerificationEmail');
+const SITE = 'http://localhost:4173/LogBook/';
+
+await signOut(auth);
+await refused('email: signed-out callers are refused', sendMail({ site: SITE }), 'unauthenticated');
+await login('dora@example.com');
+await refused('email: nothing is sent to an already confirmed address', sendMail({ site: SITE }), 'failed-precondition');
+
+const newbie = (await createUserWithEmailAndPassword(auth, 'newbie@example.com', PW)).user;
+const sent = (await sendMail({ site: SITE })).data;
+const mail = mails[0] || { raw: '', to: '', auth: '' };
+const body = decodeQP(mail.raw);
+ok('email: the function reports it was sent', sent.sent === true);
+ok('email: exactly one message, to the new user only', mails.length === 1 && /<newbie@example\.com>/.test(mail.to), mail.to);
+ok('email: it logs in to the mail account with the configured secrets', mail.auth.includes('sender@example.com') && mail.auth.includes('test-password'));
+ok('email: sender name and subject', /From: "?LogBook"? <sender@example\.com>/.test(mail.raw) && /Subject: Confirm your email for LogBook/.test(mail.raw), mail.raw.slice(0, 300));
+ok('email: has a plain-text and an HTML part', /Content-Type: text\/plain/.test(mail.raw) && /Content-Type: text\/html/.test(mail.raw));
+const button = body.match(/<a href="([^"]+)"[^>]*background:#4f46e5[^>]*>Confirm my email<\/a>/);
+ok('email: contains a button', Boolean(button), body.slice(0, 200));
+const href = button ? button[1].replace(/&amp;/g, '&') : '';
+ok('email: the button opens the site directly', href.startsWith(`${SITE}?mode=verifyEmail&oobCode=`), href);
+await refused('email: a second one right away is refused', sendMail({ site: SITE }), 'resource-exhausted');
+ok('email: …and not sent', mails.length === 1);
+await applyActionCode(auth, new URL(href || 'http://x/?oobCode=none').searchParams.get('oobCode')).catch(() => {});
+await newbie.reload();
+ok('email: the code in the button confirms the address', newbie.emailVerified === true);
+
+// the link can only lead to the site itself
+await createUserWithEmailAndPassword(auth, 'newbie2@example.com', PW);
+await sendMail({ site: 'https://evil.example/LogBook/' });
+const body2 = decodeQP((mails[1] || { raw: '' }).raw);
+ok('email: a foreign site address is ignored', body2.includes('href="https://smarras79.github.io/LogBook/?mode=verifyEmail&amp;oobCode=') && !body2.includes('evil.example'), body2.slice(0, 200));
+ok('email: the limit record cannot be read from a browser', await getDoc(doc(db, 'mailLimits', auth.currentUser.uid)).then(() => false, () => true));
+smtp.close();
 
 await signOut(auth);
 console.log(`functions: ${pass} passed, ${fail} failed`);

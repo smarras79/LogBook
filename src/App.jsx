@@ -10,9 +10,9 @@ import {
   signOut,
   onAuthStateChanged,
   signInWithPopup,
-  sendEmailVerification,
   applyActionCode
 } from 'firebase/auth';
+import { sendConfirmationEmail, siteUrl } from './services/verificationEmail';
 import {
   doc,
   setDoc,
@@ -402,8 +402,6 @@ const FlightTracker = () => {
 
   // ── Email confirmation ────────────────────────────────────────────────────
   // Where the link in the confirmation email leads back to.
-  const siteUrl = () => new URL(import.meta.env.BASE_URL, window.location.origin).href;
-  const verificationEmailSettings = () => ({ url: siteUrl() });
 
   // The link in the email can point straight at this site
   // (…/LogBook/?mode=verifyEmail&oobCode=…): confirm the address here and show
@@ -469,12 +467,13 @@ const FlightTracker = () => {
     if (!auth.currentUser || verifyBusy || resendWait > 0) return;
     setVerifyBusy(true);
     try {
-      await sendEmailVerification(auth.currentUser, verificationEmailSettings());
+      await sendConfirmationEmail(auth.currentUser);
       setResendWait(RESEND_WAIT_SECONDS);
       showToast('Confirmation email sent', { detail: `${auth.currentUser.email || ''} — check your spam folder too`, duration: 7000 });
     } catch (e) {
-      if (e.code === 'auth/too-many-requests') setResendWait(RESEND_WAIT_SECONDS);
-      showAlert(e.code === 'auth/too-many-requests'
+      const tooSoon = e.code === 'auth/too-many-requests' || e.code === 'functions/resource-exhausted';
+      if (tooSoon) setResendWait(RESEND_WAIT_SECONDS);
+      showAlert(tooSoon
         ? 'A confirmation email was sent a moment ago. Please check your inbox (and spam folder) before asking for another.'
         : 'The confirmation email could not be sent. Please try again in a few minutes.',
         { tone: 'error', title: 'Could not send' });
@@ -973,7 +972,7 @@ const FlightTracker = () => {
     try {
       const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
       try {
-        await sendEmailVerification(cred.user, verificationEmailSettings());
+        await sendConfirmationEmail(cred.user);
         setResendWait(15);
         showToast('Confirmation email sent', { detail: `Open the link we sent to ${cred.user.email}. If it is not in your inbox, check your spam folder.`, duration: 9000 });
       } catch (e) {
