@@ -467,6 +467,8 @@ Setup with a Gmail account (any SMTP provider works):
    `npx firebase functions:secrets:set SMTP_USER` (the full sending address) and `npx firebase functions:secrets:set SMTP_PASS` (the app password).
 3. `npx firebase deploy --only functions`
 
+Not ready to set up a mail account? Set both secrets to `none`: the functions deploy, and the site sends Firebase's plain confirmation email until you replace them.
+
 For another provider, create `functions/.env` with `SMTP_HOST=…`, `SMTP_PORT=…` (465 or 587) and, if the sending address differs from the login, `SMTP_FROM=…`.
 
 Each account can request a confirmation email at most once every 15 seconds and 8 times a day.

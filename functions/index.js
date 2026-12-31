@@ -177,7 +177,9 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
 
   const smtpUser = SMTP_USER.value();
   const smtpPass = SMTP_PASS.value();
-  if (!smtpUser || !smtpPass) throw new HttpsError('unavailable', 'Email sending is not set up.');
+  // "none" is the placeholder to use while no mail account is set up yet.
+  const unset = (value) => !value || value.trim().toLowerCase() === 'none';
+  if (unset(smtpUser) || unset(smtpPass)) throw new HttpsError('unavailable', 'Email sending is not set up.');
 
   // Limit how often one account can make the site send email.
   const db = getFirestore();
