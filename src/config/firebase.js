@@ -37,5 +37,8 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 // OAuth client for the Gmail import ("LogBook Gmail import" in the flightlog-82a3c project).
 // A public identifier; the browser flow uses no client secret.
 export const GOOGLE_CLIENT_ID = "959347389178-v5rbl2cvdc0ra4crko3lb5508u351qe7.apps.googleusercontent.com";
-export const GOOGLE_API_KEY = "AIzaSyArv6AbTjFIM_nuCm4VKZAZTdfP_y2G0ag";
+// Google Maps key (landmark names along a route). Public by nature; it is
+// restricted in the Cloud Console to this site and to the Maps JavaScript and
+// Geocoding APIs.
+export const GOOGLE_API_KEY = "AIzaSyBFt9aE4crI-DkUK1CWRR-GpW8D0n0JheE";
 export const SCOPES = "https://www.googleapis.com/auth/gmail.readonly";
