@@ -517,7 +517,10 @@ const FlightTracker = () => {
       const tooSoon = e.code === 'auth/too-many-requests' || e.code === 'functions/resource-exhausted';
       if (tooSoon) setResendWait(RESEND_WAIT_SECONDS);
       showAlert(tooSoon
-        ? 'A confirmation email was sent a moment ago. Please check your inbox (and spam folder) before asking for another.'
+        // the server's own wording when it says why (wait 15 seconds, daily limit, …)
+        ? (e.code === 'functions/resource-exhausted' && e.message && !/^(resource-exhausted|internal)$/i.test(e.message)
+          ? e.message
+          : 'Too many confirmation emails were requested for this address in a short time, so no new one was sent. Please wait about 15 minutes and try again; meanwhile check your inbox and spam folder for an earlier one.')
         : `The confirmation email could not be sent${e.code ? ` (${e.code})` : ''}. Please try again in a few minutes.`,
         { tone: 'error', title: 'Could not send' });
     } finally {
