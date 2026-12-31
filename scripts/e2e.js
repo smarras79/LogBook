@@ -137,7 +137,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   check('Google Maps is not loaded on a normal visit', !external.includes('maps.googleapis.com'), external.join(','));
   errors.length = 0; // the two refusals above are logged by the browser on purpose
 
-  check('a new password account is asked to confirm its email', (await page.locator('[data-verify-banner]').count()) === 1);
+  check('a new password account is asked to confirm its email, with a spam-folder reminder', (await page.locator('[data-verify-banner]').count()) === 1 && /spam folder/.test(await page.locator('[data-verify-banner]').innerText()));
   const oob = await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/flightlog-82a3c/oobCodes')).json();
   const verifyLink = (oob.oobCodes || []).filter(c => c.requestType === 'VERIFY_EMAIL').pop();
   check('a confirmation email is sent at sign-up', !!verifyLink);
@@ -151,6 +151,31 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await page.waitForTimeout(6000);
   check('after opening the emailed link the bar goes away by itself', (await page.locator('[data-verify-banner]').count()) === 0);
   await page.waitForTimeout(4500);
+
+  // the link in the email, pointed at the site itself: a visitor who is not signed in
+  // (e.g. opens the email on another device) lands on the sign-in form, already confirmed
+  {
+    const IDT = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
+    const post = async (path, body, headers = {}) => (await fetch(`${IDT}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })).json();
+    const email2 = `second${Date.now()}@example.com`;
+    const created = await post('accounts:signUp?key=fake', { email: email2, password: 'correct-horse-9', returnSecureToken: true });
+    await post('accounts:sendOobCode?key=fake', { requestType: 'VERIFY_EMAIL', idToken: created.idToken });
+    const codes = await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/flightlog-82a3c/oobCodes')).json();
+    const mine = (codes.oobCodes || []).filter(c => c.email === email2).pop();
+    const linkPage = await (await browser.newContext()).newPage();
+    await linkPage.route('**/*', (route) => (['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));
+    await linkPage.goto(`http://localhost:4173/LogBook/?mode=verifyEmail&oobCode=${encodeURIComponent(mine ? mine.oobCode : 'none')}`);
+    await linkPage.locator('[data-app-toast]').first().waitFor({ timeout: 10000 }).catch(() => {});
+    const linkText = (await linkPage.innerText('body')).replace(/\s+/g, ' ');
+    const looked = await post('accounts:lookup', { localId: [created.localId] }, { Authorization: 'Bearer owner' });
+    check('opening the emailed link on the site confirms the address', looked.users && looked.users[0].emailVerified === true);
+    check('…and leads straight to the sign-in form', /Email confirmed/.test(linkText) && (await linkPage.locator('input[type="email"]').count()) === 1 && (await linkPage.locator('input[placeholder="Password"]').count()) === 1, linkText.slice(0, 200));
+    check('the one-time code is removed from the address bar', !/oobCode|mode=/.test(linkPage.url()), linkPage.url());
+    await linkPage.goto('http://localhost:4173/LogBook/?mode=verifyEmail&oobCode=used-or-invalid');
+    await linkPage.locator('[data-app-dialog]').waitFor({ timeout: 10000 }).catch(() => {});
+    check('a used or invalid link is explained', /expired or was already used/.test(await linkPage.locator('[data-app-dialog]').innerText().catch(() => '')));
+    await linkPage.context().close();
+  }
 
   const framePage = await browser.newPage();
   await framePage.route('**/*', (route) => (['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));

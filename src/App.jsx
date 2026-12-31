@@ -10,7 +10,8 @@ import {
   signOut,
   onAuthStateChanged,
   signInWithPopup,
-  sendEmailVerification
+  sendEmailVerification,
+  applyActionCode
 } from 'firebase/auth';
 import {
   doc,
@@ -401,9 +402,57 @@ const FlightTracker = () => {
   };
 
   // ── Email confirmation ────────────────────────────────────────────────────
+  // Where the link in the confirmation email leads back to.
+  const siteUrl = () => new URL(import.meta.env.BASE_URL, window.location.origin).href;
+  const verificationEmailSettings = () => ({ url: siteUrl() });
+
+  // The link in the email can point straight at this site
+  // (…/LogBook/?mode=verifyEmail&oobCode=…): confirm the address here and show
+  // the logbook or the sign-in form, with no intermediate page.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('mode');
+    const code = params.get('oobCode');
+    if (!mode || !code) return;
+    if (mode !== 'verifyEmail') {
+      // e.g. a password reset: handled by Firebase's own page
+      window.location.replace(`https://${auth.config.authDomain}/__/auth/action${window.location.search}`);
+      return;
+    }
+    window.history.replaceState(null, '', siteUrl());
+    (async () => {
+      try {
+        await applyActionCode(auth, code);
+      } catch (e) {
+        showAlert(e.code === 'auth/expired-action-code' || e.code === 'auth/invalid-action-code'
+          ? 'This confirmation link has expired or was already used. If your address still shows as unconfirmed, sign in and press "Resend email".'
+          : 'Your address could not be confirmed right now. Please try the link again in a moment.',
+          { tone: 'warning', title: 'Confirmation link' });
+        return;
+      }
+      await auth.authStateReady();
+      if (auth.currentUser) {
+        try {
+          await auth.currentUser.reload();
+          await auth.currentUser.getIdToken(true);
+        } catch (e) { /* the periodic check picks it up */ }
+        // (the link may belong to another account than the one signed in here)
+        const mine = auth.currentUser.emailVerified;
+        setEmailVerified(mine);
+        showToast('Email confirmed', { detail: mine ? 'Leaderboard, passenger finder and chat are now available' : '', duration: 6000 });
+      } else {
+        showToast('Email confirmed', { detail: 'Sign in to open your logbook', duration: 6000 });
+        setAuthError('');
+        setAuthMode('login');
+        setShowAuthModal(true);
+      }
+    })();
+    // runs once, on arrival
+  }, []);
+
   const requireVerifiedEmail = (what) => {
     if (emailVerified) return true;
-    showAlert(`Please confirm your email address first: open the link we sent to ${authUser?.email || 'your inbox'} — this page notices by itself once you have. This keeps anyone from ${what} under an address that is not theirs.`,
+    showAlert(`Please confirm your email address first: open the link we sent to ${authUser?.email || 'your inbox'} (check your spam folder if you cannot find it) — this page notices by itself once you have. This keeps anyone from ${what} under an address that is not theirs.`,
       { tone: 'warning', title: 'Confirm your email' });
     return false;
   };
@@ -421,9 +470,9 @@ const FlightTracker = () => {
     if (!auth.currentUser || verifyBusy || resendWait > 0) return;
     setVerifyBusy(true);
     try {
-      await sendEmailVerification(auth.currentUser);
+      await sendEmailVerification(auth.currentUser, verificationEmailSettings());
       setResendWait(RESEND_WAIT_SECONDS);
-      showToast('Confirmation email sent', { detail: auth.currentUser.email || '' });
+      showToast('Confirmation email sent', { detail: `${auth.currentUser.email || ''} — check your spam folder too`, duration: 7000 });
     } catch (e) {
       if (e.code === 'auth/too-many-requests') setResendWait(RESEND_WAIT_SECONDS);
       showAlert(e.code === 'auth/too-many-requests'
@@ -925,9 +974,9 @@ const FlightTracker = () => {
     try {
       const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
       try {
-        await sendEmailVerification(cred.user);
+        await sendEmailVerification(cred.user, verificationEmailSettings());
         setResendWait(15);
-        showToast('Confirmation email sent', { detail: `Open the link we sent to ${cred.user.email}`, duration: 8000 });
+        showToast('Confirmation email sent', { detail: `Open the link we sent to ${cred.user.email}. If it is not in your inbox, check your spam folder.`, duration: 9000 });
       } catch (e) {
         console.error('Could not send the confirmation email:', e.code || e.message);
       }
@@ -2248,7 +2297,7 @@ const FlightTracker = () => {
         <div role="status" data-verify-banner style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', color: '#92400e', fontSize: '13px' }}>
           <Mail size={18} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: '220px' }}>
-            Please confirm your email address: open the link we sent to <strong>{authUser.email}</strong>. Your logbook works meanwhile; the leaderboard, passenger finder and chat unlock by themselves as soon as you have.
+            Please confirm your email address: open the link we sent to <strong>{authUser.email}</strong> (if it is not in your inbox, check your spam folder). Your logbook works meanwhile; the leaderboard, passenger finder and chat unlock by themselves as soon as you have.
           </span>
           <button type="button" disabled={verifyBusy || resendWait > 0} onClick={resendVerificationEmail} data-resend-email style={{ background: '#fff', border: '1px solid #fde68a', color: '#92400e', borderRadius: '6px', padding: '6px 12px', cursor: verifyBusy || resendWait > 0 ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: verifyBusy || resendWait > 0 ? 0.6 : 1 }}>
             {resendWait > 0 ? `Resend email (${resendWait}s)` : 'Resend email'}
