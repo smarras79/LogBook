@@ -42,6 +42,9 @@ import GmailImportProgressModal from './components/GmailImportProgressModal';
 import ImportSuggestionsModal from './components/ImportSuggestionsModal';
 import EmailPasteImportModal from './components/EmailPasteImportModal';
 import { importFlightsFromEmails } from './services/emailFileImportService';
+import { MICROSOFT_CLIENT_ID, MICROSOFT_SCOPE, microsoftRedirectUri } from './config/microsoft';
+import { requestMicrosoftToken, MicrosoftAuthError } from './services/microsoftAuth';
+import { scanOutlookForFlights } from './services/outlookImportService';
 import FlightFormModal from './components/FlightFormModal';
 import StatsSection from './components/StatsSection';
 import AuthModal from './components/AuthModal';
@@ -120,6 +123,7 @@ const FlightTracker = () => {
   });
   const [showGmailRange, setShowGmailRange] = useState(false);
   const [showPasteImport, setShowPasteImport] = useState(false);
+  const [showOutlookRange, setShowOutlookRange] = useState(false);
   const [importSummary, setImportSummary] = useState(null);
   const gmailAuthTimeoutRef = useRef(null);
   const gmailScanAbortRef = useRef(null);
@@ -399,18 +403,29 @@ const FlightTracker = () => {
   // ── Email confirmation ────────────────────────────────────────────────────
   const requireVerifiedEmail = (what) => {
     if (emailVerified) return true;
-    showAlert(`Please confirm your email address first: open the link we sent to ${authUser?.email || 'your inbox'}, then press "I've confirmed" in the yellow bar. This keeps anyone from ${what} under an address that is not theirs.`,
+    showAlert(`Please confirm your email address first: open the link we sent to ${authUser?.email || 'your inbox'} — this page notices by itself once you have. This keeps anyone from ${what} under an address that is not theirs.`,
       { tone: 'warning', title: 'Confirm your email' });
     return false;
   };
 
+  // A new confirmation email can be requested 15 seconds after the last one.
+  const RESEND_WAIT_SECONDS = 15;
+  const [resendWait, setResendWait] = useState(0);
+  useEffect(() => {
+    if (resendWait <= 0) return undefined;
+    const t = setTimeout(() => setResendWait(n => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendWait]);
+
   const resendVerificationEmail = async () => {
-    if (!auth.currentUser || verifyBusy) return;
+    if (!auth.currentUser || verifyBusy || resendWait > 0) return;
     setVerifyBusy(true);
     try {
       await sendEmailVerification(auth.currentUser);
+      setResendWait(RESEND_WAIT_SECONDS);
       showToast('Confirmation email sent', { detail: auth.currentUser.email || '' });
     } catch (e) {
+      if (e.code === 'auth/too-many-requests') setResendWait(RESEND_WAIT_SECONDS);
       showAlert(e.code === 'auth/too-many-requests'
         ? 'A confirmation email was sent a moment ago. Please check your inbox (and spam folder) before asking for another.'
         : 'The confirmation email could not be sent. Please try again in a few minutes.',
@@ -420,24 +435,39 @@ const FlightTracker = () => {
     }
   };
 
-  const recheckEmailVerified = async () => {
-    if (!auth.currentUser || verifyBusy) return;
-    setVerifyBusy(true);
-    try {
-      await auth.currentUser.reload();
-      if (auth.currentUser.emailVerified) {
-        await auth.currentUser.getIdToken(true); // the database checks the refreshed sign-in
-        setEmailVerified(true);
-        showToast('Email confirmed', { detail: 'Leaderboard, passenger finder and chat are now available' });
-      } else {
-        showAlert('Your address is not confirmed yet. Open the link in the email we sent you, then try again.', { tone: 'warning', title: 'Not confirmed yet' });
-      }
-    } catch (e) {
-      showAlert('Could not check right now. Please check your connection and try again.', { tone: 'error', title: 'Could not check' });
-    } finally {
-      setVerifyBusy(false);
-    }
-  };
+  // The address is confirmed in another tab (the link in the email), so this
+  // page checks by itself: every few seconds, and at once when the visitor
+  // comes back to it. No button to press.
+  useEffect(() => {
+    if (!authUser || emailVerified) return undefined;
+    let stopped = false;
+    let checking = false;
+    const check = async () => {
+      if (stopped || checking || !auth.currentUser || document.visibilityState === 'hidden') return;
+      checking = true;
+      try {
+        await auth.currentUser.reload();
+        if (!stopped && auth.currentUser && auth.currentUser.emailVerified) {
+          await auth.currentUser.getIdToken(true); // the database checks the refreshed sign-in
+          if (!stopped) {
+            setEmailVerified(true);
+            showToast('Email confirmed', { detail: 'Leaderboard, passenger finder and chat are now available' });
+          }
+        }
+      } catch (e) { /* offline or signed out: try again on the next tick */ }
+      checking = false;
+    };
+    const timer = setInterval(check, 4000);
+    const onReturn = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
+    };
+  }, [authUser, emailVerified]);
 
   // ── Shared flight registry (opt-in "fellow passengers") ──────────────────
   // flightRegistry/{FLIGHT_DATE}/passengers/{uid}: each traveller writes and
@@ -896,6 +926,7 @@ const FlightTracker = () => {
       const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
       try {
         await sendEmailVerification(cred.user);
+        setResendWait(15);
         showToast('Confirmation email sent', { detail: `Open the link we sent to ${cred.user.email}`, duration: 8000 });
       } catch (e) {
         console.error('Could not send the confirmation email:', e.code || e.message);
@@ -1151,7 +1182,7 @@ const FlightTracker = () => {
     const controller = new AbortController();
     gmailScanAbortRef.current = controller;
     setImportProgress({
-      show: true, phase: 'searching', currentQuery: 0, totalQueries: 1,
+      show: true, provider: 'gmail', phase: 'searching', currentQuery: 0, totalQueries: 1,
       currentEmail: 0, totalEmails: 0, foundFlights: 0, currentQueryText: 'Starting…'
     });
     try {
@@ -1221,6 +1252,53 @@ const FlightTracker = () => {
       console.error('Error requesting Gmail access');
       finishGmailImport();
       showAlert('Could not open Google sign-in. Please check that pop-ups are allowed and try again.', { tone: 'warning', title: 'Pop-up blocked' });
+    }
+  };
+
+  // ── Outlook / Hotmail / Microsoft 365 ─────────────────────────────────────
+  // Same flow as Gmail. Called from the "Search" click of the date dialog: the
+  // Microsoft window must open directly from that click.
+  const startOutlookScan = async (dateRange) => {
+    setShowOutlookRange(false);
+    setImporting(true);
+    let token = null;
+    try {
+      token = await requestMicrosoftToken({ clientId: MICROSOFT_CLIENT_ID, scope: MICROSOFT_SCOPE, redirectUri: microsoftRedirectUri() });
+    } catch (err) {
+      finishGmailImport();
+      const code = err instanceof MicrosoftAuthError ? err.code : 'failed';
+      if (code === 'popup') showAlert('The Microsoft sign-in window was blocked. Please allow pop-ups for this site and try again.', { tone: 'warning', title: 'Pop-up blocked' });
+      else if (code === 'denied') showAlert('To find your flights, please accept the mail permission when Microsoft asks. LogBook only reads flight emails, in your browser.', { tone: 'info', title: 'Outlook permission needed' });
+      else if (code !== 'cancelled') showAlert('Microsoft sign-in failed. Please try again.', { tone: 'error', title: 'Microsoft sign-in failed' });
+      return;
+    }
+
+    const controller = new AbortController();
+    gmailScanAbortRef.current = controller;
+    setImportProgress({
+      show: true, provider: 'outlook', phase: 'searching', currentQuery: 0, totalQueries: 1,
+      currentEmail: 0, totalEmails: 0, foundFlights: 0, currentQueryText: 'Starting…'
+    });
+    try {
+      const { suggestions, stats } = await scanOutlookForFlights({
+        accessToken: token,
+        from: dateRange.from,
+        to: dateRange.to,
+        existingFlights: flightsRef.current,
+        signal: controller.signal,
+        onProgress: (update) => setImportProgress(p => ({ ...p, ...update, show: true })),
+      });
+      setSuggestedFlights(suggestions);
+      setImportSummary({ ...stats, found: suggestions.length });
+      setShowImport(true);
+    } catch (err) {
+      if (!(err instanceof GmailScanError && err.code === 'aborted')) {
+        console.error('Outlook import failed:', err && err.code ? err.code : 'error');
+        showAlert(err instanceof GmailScanError ? err.message : 'An error occurred while scanning your email. Please try again.', { tone: 'error', title: 'Outlook scan stopped' });
+      }
+    } finally {
+      token = null; // kept nowhere else; it expires by itself within the hour
+      finishGmailImport();
     }
   };
 
@@ -2170,10 +2248,11 @@ const FlightTracker = () => {
         <div role="status" data-verify-banner style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', color: '#92400e', fontSize: '13px' }}>
           <Mail size={18} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: '220px' }}>
-            Please confirm your email address: open the link we sent to <strong>{authUser.email}</strong>. Your logbook works meanwhile; the leaderboard, passenger finder and chat unlock once it is confirmed.
+            Please confirm your email address: open the link we sent to <strong>{authUser.email}</strong>. Your logbook works meanwhile; the leaderboard, passenger finder and chat unlock by themselves as soon as you have.
           </span>
-          <button type="button" disabled={verifyBusy} onClick={recheckEmailVerified} style={{ background: '#92400e', border: '1px solid #92400e', color: '#fff', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>I&apos;ve confirmed</button>
-          <button type="button" disabled={verifyBusy} onClick={resendVerificationEmail} style={{ background: '#fff', border: '1px solid #fde68a', color: '#92400e', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>Resend email</button>
+          <button type="button" disabled={verifyBusy || resendWait > 0} onClick={resendVerificationEmail} data-resend-email style={{ background: '#fff', border: '1px solid #fde68a', color: '#92400e', borderRadius: '6px', padding: '6px 12px', cursor: verifyBusy || resendWait > 0 ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: verifyBusy || resendWait > 0 ? 0.6 : 1 }}>
+            {resendWait > 0 ? `Resend email (${resendWait}s)` : 'Resend email'}
+          </button>
         </div>
       )}
 
@@ -2194,7 +2273,15 @@ const FlightTracker = () => {
       )}
 
       {showPasteImport && (
-        <EmailPasteImportModal onCancel={() => setShowPasteImport(false)} onImport={handlePasteImport} />
+        <EmailPasteImportModal
+          onCancel={() => setShowPasteImport(false)}
+          onImport={handlePasteImport}
+          onOutlook={MICROSOFT_CLIENT_ID ? () => { setShowPasteImport(false); setShowOutlookRange(true); } : undefined}
+        />
+      )}
+
+      {showOutlookRange && (
+        <GmailDateRangeModal provider="outlook" onCancel={() => setShowOutlookRange(false)} onSearch={startOutlookScan} />
       )}
 
       {importProgress.show && (

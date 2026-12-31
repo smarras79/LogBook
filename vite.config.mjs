@@ -17,6 +17,8 @@ const contentSecurityPolicy = (emulators) => [
   // Firebase (sign-in, database), Gmail and Maps are all under googleapis.com
   // (cloudfunctions.net: the admin-only "delete user" function)
   "connect-src 'self' https://*.googleapis.com https://accounts.google.com https://*.gstatic.com https://us-central1-flightlog-82a3c.cloudfunctions.net" +
+    // Outlook import: Microsoft sign-in (token request) and the mailbox API
+    ' https://login.microsoftonline.com https://graph.microsoft.com' +
     (emulators ? ' http://127.0.0.1:9099 http://127.0.0.1:8085 http://127.0.0.1:5001' : ''),
   "frame-src https://accounts.google.com https://flightlog-82a3c.firebaseapp.com",
   "object-src 'none'",

@@ -1,12 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { ShieldCheck, Upload, FileText, X } from 'lucide-react';
+import { ShieldCheck, Upload, FileText, X, Mail } from 'lucide-react';
 import { modalOverlay, modalContent } from '../styles/constants';
 import { rejectReason, MAX_EMAIL_FILES } from '../services/emailFileImportService';
 
 // "Add flights from any email": paste the text of a booking email, or drop the
 // email itself as a file. For mailboxes that cannot be linked like Gmail.
 // Everything stays in this browser tab; see emailFileImportService.js.
-const EmailPasteImportModal = ({ onCancel, onImport }) => {
+const EmailPasteImportModal = ({ onCancel, onImport, onOutlook }) => {
   const [text, setText] = useState('');
   const [files, setFiles] = useState([]);   // [{ name, bytes }]
   const [notes, setNotes] = useState([]);   // files that could not be used, and why
@@ -58,8 +58,19 @@ const EmailPasteImportModal = ({ onCancel, onImport }) => {
     <div style={modalOverlay} role="dialog" aria-modal="true" aria-labelledby="paste-import-title" data-paste-import>
       <form onSubmit={submit} style={{ ...modalContent, width: 'min(560px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
         <h2 id="paste-import-title" style={{ margin: '0 0 6px 0', fontSize: '20px', fontWeight: 600 }}>Add flights from any email</h2>
+        {onOutlook && (
+          <div data-outlook-option style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '12px', margin: '8px 0 14px 0' }}>
+            <div style={{ flex: 1, minWidth: '200px', fontSize: '13px', color: '#1e3a8a', lineHeight: 1.45 }}>
+              <strong>Outlook, Hotmail, Live or Microsoft 365?</strong><br />
+              Let LogBook find the flight emails in your mailbox, like the Gmail import.
+            </div>
+            <button type="button" onClick={onOutlook} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', border: 'none', background: '#0f6cbd', color: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}>
+              <Mail size={16} /> Search my Outlook mailbox
+            </button>
+          </div>
+        )}
         <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#555', lineHeight: 1.5 }}>
-          For Outlook, Yahoo, iCloud, Proton or a work mailbox: open the booking confirmation,
+          {onOutlook ? 'Any other mailbox (Yahoo, iCloud, Proton, work mail…)' : 'For Outlook, Yahoo, iCloud, Proton or a work mailbox'}: open the booking confirmation,
           copy its text and paste it here, or drop the saved email file (.eml).
         </p>
 

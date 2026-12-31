@@ -48,10 +48,14 @@ const FORWARD_RE = /^\s*(fwd?|i|tr|wg|rv|enc|vs)\s*:/i;
 //    ("Flight confirmation", "E-ticket receipt", "Itinerario de vuelo"), never a
 //    reply in a conversation or a message written from a personal mailbox —
 //    except a forwarded email whose subject is about a flight. "Flight home for Christmas?" from a relative stays closed.
-export const looksLikeFlightEmail = ({ from = '', subject = '', labelIds = [] } = {}) => {
+//  - mailboxes without Gmail's categories (Outlook) pass uncategorised: true,
+//    and then even a known sender needs a booking-like subject, which keeps
+//    airline newsletters closed.
+export const looksLikeFlightEmail = ({ from = '', subject = '', labelIds = [], uncategorised = false } = {}) => {
   if (labelIds.includes('SPAM') || labelIds.includes('TRASH')) return false;
   const flightSubject = SUBJECT_FLIGHT_RE.test(subject);
   if (lookupSender(from).known) {
+    if (uncategorised) return flightSubject || SUBJECT_DOCUMENT_RE.test(subject);
     return labelIds.includes('CATEGORY_PROMOTIONS') ? flightSubject : true;
   }
   if (labelIds.includes('CATEGORY_PROMOTIONS') || labelIds.includes('CATEGORY_SOCIAL')) return false;

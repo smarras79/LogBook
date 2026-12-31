@@ -9,7 +9,8 @@ const localIso = (date) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-const GmailDateRangeModal = ({ onCancel, onSearch }) => {
+const GmailDateRangeModal = ({ onCancel, onSearch, provider = 'gmail' }) => {
+  const outlook = provider === 'outlook';
   const today = new Date();
   const threeYearsAgo = new Date(today.getFullYear() - 3, today.getMonth(), today.getDate());
   const [from, setFrom] = useState(localIso(threeYearsAgo));
@@ -30,13 +31,13 @@ const GmailDateRangeModal = ({ onCancel, onSearch }) => {
   return (
     <div style={modalOverlay} role="dialog" aria-modal="true" aria-labelledby="gmail-range-title">
       <form onSubmit={submit} style={{ ...modalContent, maxWidth: '420px' }}>
-        <h2 id="gmail-range-title" style={{ margin: '0 0 16px 0', fontSize: '20px', fontWeight: 600 }}>Find flights in Gmail</h2>
+        <h2 id="gmail-range-title" style={{ margin: '0 0 16px 0', fontSize: '20px', fontWeight: 600 }}>{outlook ? 'Find flights in Outlook' : 'Find flights in Gmail'}</h2>
 
         <div style={{ display: 'flex', gap: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '12px', marginBottom: '18px', fontSize: '12.5px', color: '#166534', lineHeight: 1.5 }}>
           <ShieldCheck size={20} style={{ flexShrink: 0, marginTop: '1px' }} />
           <div>
             Your email is read <strong>only inside this browser</strong>, with read-only access that is
-            handed back when the scan ends. Only emails that look like flight bookings are opened, and
+            {outlook ? ' discarded when the scan ends and expires by itself within the hour.' : ' handed back when the scan ends.'} Only emails that look like flight bookings are opened, and
             only the flight details (route, date, flight number, airline, aircraft) are kept. No email
             text, personal mail or payment information is stored or sent to FlightLog.
           </div>
@@ -54,7 +55,7 @@ const GmailDateRangeModal = ({ onCancel, onSearch }) => {
 
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
           <button type="button" onClick={onCancel} style={{ padding: '10px 20px', border: '1px solid #ddd', background: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>Cancel</button>
-          <button type="submit" style={{ padding: '10px 20px', border: 'none', background: '#4285F4', color: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>Search</button>
+          <button type="submit" style={{ padding: '10px 20px', border: 'none', background: outlook ? '#0f6cbd' : '#4285F4', color: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>Search</button>
         </div>
       </form>
     </div>

@@ -37,5 +37,6 @@ export default [
     languageOptions: { ecmaVersion: 2022, globals: { ...globals.node, ...globals.browser } },
   },
   { files: ['scripts/**/*.js'], languageOptions: { sourceType: 'commonjs' } },
+  { files: ['public/**/*.js'], languageOptions: { ecmaVersion: 2020, sourceType: 'script', globals: { ...globals.browser } }, rules: { 'no-unused-vars': ['warn', { caughtErrors: 'none' }] } },
   { files: ['functions/**/*.js'], languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { ...globals.node } } },
 ];

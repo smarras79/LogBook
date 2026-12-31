@@ -63,11 +63,34 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
 
   const requestLog = [];
+  const msAuth = {}, outlookOpened = [];
+  // the Microsoft sign-in window (a pop-up): pretend the person signed in and send it back
+  await page.context().route(/login\.microsoftonline\.com\/.*\/authorize/, (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    msAuth.authorize = { client: q.get('client_id'), scope: q.get('scope'), challenge: q.get('code_challenge'), method: q.get('code_challenge_method'), type: q.get('response_type'), redirect: q.get('redirect_uri') };
+    return route.fulfill({ status: 302, headers: { location: `${q.get('redirect_uri')}#code=fake-code&state=${encodeURIComponent(q.get('state'))}` } });
+  });
   page.on('request', r => requestLog.push(r.url()));
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (['localhost', '127.0.0.1'].includes(url.hostname)) return route.continue();
     if (url.hostname === 'accounts.google.com') return route.fulfill({ contentType: 'application/javascript', body: FAKE_GSI });
+    if (url.hostname === 'login.microsoftonline.com') { // token request of the Outlook sign-in
+      const form = new URLSearchParams(route.request().postData() || '');
+      msAuth.tokenRequest = { code: form.get('code'), verifier: form.get('code_verifier'), grant: form.get('grant_type'), secret: form.get('client_secret') };
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ access_token: 'ms-token', token_type: 'Bearer', expires_in: 3600 }) });
+    }
+    if (url.hostname === 'graph.microsoft.com') {
+      const json = (o) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
+      if (route.request().headers().authorization !== 'Bearer ms-token') return route.fulfill({ status: 401, body: '{}' });
+      const toGraph = (x, withBody) => ({ id: x.id, subject: x.subject, receivedDateTime: '2026-12-01T09:00:00Z', parentFolderId: 'inbox',
+        from: { emailAddress: { name: x.from.replace(/\s*<.*$/, ''), address: /<([^>]+)>/.exec(x.from)[1] } },
+        ...(withBody ? { body: x.html ? { contentType: 'html', content: x.html } : { contentType: 'text', content: x.plain } } : {}) });
+      if (/\/mailFolders\//.test(url.pathname)) return json({ id: url.pathname.split('/').pop() + '-id' });
+      const one = /\/messages\/([^/?]+)$/.exec(url.pathname);
+      if (one) { outlookOpened.push(one[1]); return json(toGraph(MAILBOX.find(x => x.id === one[1]), true)); }
+      return json({ value: MAILBOX.map(x => toGraph(x, false)) });
+    }
     if (url.hostname === 'gmail.googleapis.com') {
       const json = (o) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
       if (route.request().headers().authorization !== 'Bearer fake-token') return route.fulfill({ status: 401, body: '{}' });
@@ -118,14 +141,15 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   const oob = await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/flightlog-82a3c/oobCodes')).json();
   const verifyLink = (oob.oobCodes || []).filter(c => c.requestType === 'VERIFY_EMAIL').pop();
   check('a confirmation email is sent at sign-up', !!verifyLink);
-  await page.locator('[data-verify-banner] button', { hasText: "I've confirmed" }).click();
-  await page.locator('[data-app-dialog]').waitFor({ timeout: 5000 }).catch(() => {});
-  check('pressing "I\'ve confirmed" too early is refused', /Not confirmed yet/.test(await page.locator('[data-app-dialog]').innerText().catch(() => '')));
-  await page.locator('[data-app-dialog] button').last().click();
+  check('there is no "I\'ve confirmed" button', (await page.locator('[data-verify-banner] button').count()) === 1);
+  const resend = page.locator('[data-resend-email]');
+  check('"Resend email" waits 15 seconds after the sign-up email', (await resend.isDisabled()) && /Resend email \(\d+s\)/.test(await resend.innerText()), await resend.innerText());
+  await page.waitForTimeout(14000);
+  check('"Resend email" becomes available again', (await resend.isEnabled()) && (await resend.innerText()).trim() === 'Resend email', await resend.innerText());
+  check('the bar stays while the address is unconfirmed', (await page.locator('[data-verify-banner]').count()) === 1);
   if (verifyLink) await fetch(verifyLink.oobLink);
-  await page.locator('[data-verify-banner] button', { hasText: "I've confirmed" }).click();
-  await page.waitForTimeout(2500);
-  check('after opening the emailed link the banner goes away', (await page.locator('[data-verify-banner]').count()) === 0);
+  await page.waitForTimeout(6000);
+  check('after opening the emailed link the bar goes away by itself', (await page.locator('[data-verify-banner]').count()) === 0);
   await page.waitForTimeout(4500);
 
   const framePage = await browser.newPage();
@@ -168,6 +192,28 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await page.locator('[aria-label="Close"], #import-title ~ button').first().click();
   await page.waitForTimeout(300);
   check('the results can be closed without adding anything', (await page.locator('#import-title').count()) === 0);
+
+  // ── Outlook mailbox link ─────────────────────────────────────────────────
+  await page.locator('button', { hasText: 'Other email' }).click();
+  await page.locator('[data-outlook-option] button').click();
+  await page.locator('#gmail-range-title').waitFor({ timeout: 5000 });
+  check('the Outlook option opens the date-range dialog', /Find flights in Outlook/.test(await page.innerText('#gmail-range-title')));
+  await page.locator('button[type="submit"]', { hasText: 'Search' }).click();
+  await page.locator('#import-title').waitFor({ timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const outlookBody = await page.innerText('body');
+  await shot('1d-outlook-results');
+  check('Outlook sign-in asks for read-only mail access with PKCE and no secret',
+    msAuth.authorize && msAuth.authorize.client === 'fake-ms-client' && msAuth.authorize.scope === 'https://graph.microsoft.com/Mail.Read' &&
+    msAuth.authorize.method === 'S256' && !!msAuth.authorize.challenge && msAuth.authorize.type === 'code' && /\/LogBook\/ms-auth\.html$/.test(msAuth.authorize.redirect) &&
+    msAuth.tokenRequest && msAuth.tokenRequest.code === 'fake-code' && !!msAuth.tokenRequest.verifier && msAuth.tokenRequest.secret === null, JSON.stringify(msAuth));
+  check('the Outlook scan finds both flights', /VCE\s*→\s*FRA/.test(outlookBody) && /FRA\s*→\s*YUL/.test(outlookBody));
+  check('Outlook: only airline emails were opened', JSON.stringify([...new Set(outlookOpened)].sort()) === JSON.stringify(['ac1', 'lh1']), outlookOpened.join(', '));
+  check('Outlook: no card or booking data is shown', !/4242|512\.30|2DZWLX|ABC123/.test(outlookBody));
+  const tokenLeft = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie]).includes('ms-token'));
+  check('the Microsoft token is not stored anywhere', tokenLeft === false);
+  await page.locator('[aria-label="Close"], #import-title ~ button').first().click();
+  await page.waitForTimeout(300);
 
   // ── Gmail import ──────────────────────────────────────────────────────────
   await page.locator('button', { hasText: 'Add Flights from Gmail' }).click();

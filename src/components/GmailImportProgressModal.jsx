@@ -25,7 +25,7 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
             <Loader2 size={28} color="#fff" className="animate-spin" />
           </div>
           <h2 style={{margin: '0 0 8px 0', fontSize: '20px', fontWeight: '600'}}>
-            {importProgress.phase === 'searching' ? 'Searching Gmail...' : 'Analyzing Emails...'}
+            {importProgress.phase === 'searching' ? `Searching ${importProgress.provider === 'outlook' ? 'Outlook' : 'Gmail'}...` : 'Analyzing Emails...'}
           </h2>
           <p style={{margin: 0, color: '#666', fontSize: '14px'}}>
             {importProgress.currentQueryText}

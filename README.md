@@ -392,6 +392,12 @@ MIT License - Free to use, modify, and distribute
 3. An email is opened only if the sender is a known airline / travel agency or the subject reads like a booking document (`looksLikeFlightEmail` in `src/services/gmailImportService.js`). Everything else stays unopened.
 4. The parser (`src/services/gmailParsingService.js`) extracts route, date, flight number, airline, aircraft and cabin. Only those fields (`toSavableFlight`) are saved, and only for flights the user adds. No email text, subject, booking reference or payment detail is stored or logged.
 
+### Outlook, Hotmail, Live and Microsoft 365
+
+The "Other email" dialog offers "Search my Outlook mailbox" once a Microsoft client ID is configured. It works like the Gmail import, through Microsoft Graph: sign-in in a pop-up (authorization code + PKCE, no client secret, read-only `Mail.Read`, no refresh token), a search that returns only sender, subject, date and folder, the same `looksLikeFlightEmail` gate (stricter here, because Outlook has no "promotions" label), and the same parser. The token is kept in memory only and discarded after the scan. Code: `src/services/microsoftAuth.js`, `src/services/outlookImportService.js`, `public/ms-auth.html`.
+
+Setup (once): in the [Microsoft Entra admin centre](https://entra.microsoft.com) → App registrations → New registration, choose "Accounts in any organizational directory and personal Microsoft accounts", add **Single-page application** redirect URIs `https://smarras79.github.io/LogBook/ms-auth.html` and `http://localhost:3000/LogBook/ms-auth.html`, add the delegated Microsoft Graph permission `Mail.Read`, and put the Application (client) ID in `src/config/microsoft.js`.
+
 ### Other mail providers ("Other email")
 
 Outlook, Yahoo, iCloud, Proton and work mailboxes cannot be linked from a browser-only site the way Gmail can. For those, "Other email" lets the traveller paste the text of a booking confirmation or drop the saved email (`.eml`). `src/services/emailFileImportService.js` turns it into the same message shape the Gmail import uses and runs the same parser, in memory, with no network request at all. Only the flight fields are kept; the pasted text and files are discarded when the dialog closes.
