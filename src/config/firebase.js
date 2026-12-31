@@ -34,6 +34,8 @@ export const googleProvider = new GoogleAuthProvider();
 // Force Google to show account picker every time
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const GOOGLE_CLIENT_ID = "870884007039-9got7ia77t611u2fugedlq6j7kftf51p.apps.googleusercontent.com";
+// OAuth client for the Gmail import ("LogBook Gmail import" in the flightlog-82a3c project).
+// A public identifier; the browser flow uses no client secret.
+export const GOOGLE_CLIENT_ID = "959347389178-v5rbl2cvdc0ra4crko3lb5508u351qe7.apps.googleusercontent.com";
 export const GOOGLE_API_KEY = "AIzaSyArv6AbTjFIM_nuCm4VKZAZTdfP_y2G0ag";
 export const SCOPES = "https://www.googleapis.com/auth/gmail.readonly";

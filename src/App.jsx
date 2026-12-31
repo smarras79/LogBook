@@ -803,7 +803,7 @@ const FlightTracker = () => {
       const script3 = document.createElement('script');
       script3.id = mapScriptId;
       // Note: &callback=initFlightMaps is crucial for async loading to avoid race conditions
-      script3.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_API_KEY}&libraries=places&loading=async&callback=initFlightMaps`;
+      script3.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_API_KEY}&loading=async&callback=initFlightMaps`;
       script3.async = true;
       script3.defer = true;
       document.body.appendChild(script3);
