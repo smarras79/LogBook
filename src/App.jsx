@@ -518,7 +518,7 @@ const FlightTracker = () => {
       if (tooSoon) setResendWait(RESEND_WAIT_SECONDS);
       showAlert(tooSoon
         ? 'A confirmation email was sent a moment ago. Please check your inbox (and spam folder) before asking for another.'
-        : 'The confirmation email could not be sent. Please try again in a few minutes.',
+        : `The confirmation email could not be sent${e.code ? ` (${e.code})` : ''}. Please try again in a few minutes.`,
         { tone: 'error', title: 'Could not send' });
     } finally {
       setVerifyBusy(false);
@@ -1050,6 +1050,7 @@ const FlightTracker = () => {
         showToast('Confirmation email sent', { detail: `Open the link we sent to ${cred.user.email}. If it is not in your inbox, check your spam folder.`, duration: 9000 });
       } catch (e) {
         console.error('Could not send the confirmation email:', e.code || e.message);
+        showAlert(`Your account was created, but the confirmation email could not be sent${e.code ? ` (${e.code})` : ''}. Use "Resend email" in the bar at the top of the page in a moment.`, { tone: 'warning', title: 'Confirmation email' });
       }
       setShowAuthModal(false);
       setAuthEmail('');

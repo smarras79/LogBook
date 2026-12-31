@@ -9,8 +9,11 @@ import { app } from '../config/firebase';
 
 export const siteUrl = () => new URL(import.meta.env.BASE_URL, window.location.origin).href;
 
-// Errors that mean "the function cannot send" (as opposed to "it refused").
-const USE_FALLBACK = new Set(['functions/not-found', 'functions/unavailable', 'functions/internal', 'functions/unimplemented', 'functions/deadline-exceeded']);
+// The server's two deliberate refusals; after these no second email is sent.
+// Anything else (function missing, mail account not set up, mail server
+// trouble, …) falls back to Firebase's own email, so that a new user is never
+// left without a confirmation message.
+const SERVER_REFUSED = new Set(['functions/resource-exhausted', 'functions/failed-precondition']);
 
 const sendThroughServer = async () => {
   const { getFunctions, httpsCallable, connectFunctionsEmulator } = await import('firebase/functions');
@@ -28,8 +31,16 @@ export const sendConfirmationEmail = async (user) => {
     await sendThroughServer();
     return { via: 'server' };
   } catch (e) {
-    if (!USE_FALLBACK.has(e && e.code)) throw e;
+    if (SERVER_REFUSED.has(e && e.code)) throw e;
+    console.error('Confirmation email: server function unavailable, using Firebase\'s email:', (e && e.code) || 'error');
   }
-  await sendEmailVerification(user, { url: siteUrl() });
+  try {
+    await sendEmailVerification(user, { url: siteUrl() });
+  } catch (e) {
+    // Firebase refuses a "continue" address it does not know (a domain missing
+    // from Authentication → Settings → Authorized domains): send without it.
+    if (!/continue-uri|invalid-continue|unauthorized-domain/.test((e && e.code) || '')) throw e;
+    await sendEmailVerification(user);
+  }
   return { via: 'firebase' };
 };
