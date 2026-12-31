@@ -15,8 +15,9 @@ const contentSecurityPolicy = (emulators) => [
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: https://*.googleusercontent.com https://*.gstatic.com https://*.googleapis.com",
   // Firebase (sign-in, database), Gmail and Maps are all under googleapis.com
-  "connect-src 'self' https://*.googleapis.com https://accounts.google.com https://*.gstatic.com" +
-    (emulators ? ' http://127.0.0.1:9099 http://127.0.0.1:8085' : ''),
+  // (cloudfunctions.net: the admin-only "delete user" function)
+  "connect-src 'self' https://*.googleapis.com https://accounts.google.com https://*.gstatic.com https://us-central1-flightlog-82a3c.cloudfunctions.net" +
+    (emulators ? ' http://127.0.0.1:9099 http://127.0.0.1:8085 http://127.0.0.1:5001' : ''),
   "frame-src https://accounts.google.com https://flightlog-82a3c.firebaseapp.com",
   "object-src 'none'",
   "base-uri 'self'",

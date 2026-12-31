@@ -4,7 +4,7 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
-  { ignores: ['build/**', 'node_modules/**', 'src/data/iataCodes.js'] },
+  { ignores: ['build/**', 'node_modules/**', 'functions/node_modules/**', 'src/data/iataCodes.js'] },
   js.configs.recommended,
   {
     files: ['src/**/*.{js,jsx}'],
@@ -37,4 +37,5 @@ export default [
     languageOptions: { ecmaVersion: 2022, globals: { ...globals.node, ...globals.browser } },
   },
   { files: ['scripts/**/*.js'], languageOptions: { sourceType: 'commonjs' } },
+  { files: ['functions/**/*.js'], languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { ...globals.node } } },
 ];

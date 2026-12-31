@@ -398,6 +398,17 @@ Outlook, Yahoo, iCloud, Proton and work mailboxes cannot be linked from a browse
 
 The site owner therefore never has access to anyone's email. Never commit Google OAuth client-secret files (they are git-ignored); the browser flow does not need one.
 
+## 🗑️ Deleting users (Cloud Function)
+
+A browser can only delete the account of the person signed in, so the admin dashboard's "delete user" calls a small Cloud Function (`functions/index.js`, `deleteUserAccount`). It checks that the caller is an admin, then removes the user's logbook, leaderboard entry, passenger-finder entries, chats and sign-in account. Deploy it once (Blaze plan required):
+
+```bash
+cd functions && npm install && cd ..
+npx firebase deploy --only functions
+```
+
+Until it is deployed, the dashboard removes the data it can reach and says that the sign-in account remains.
+
 ## 🧪 Tests
 
 ```bash

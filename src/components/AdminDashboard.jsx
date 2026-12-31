@@ -5,9 +5,10 @@ import {
   AlertTriangle, RefreshCw, Download, Calendar
 } from 'lucide-react';
 import {
-  collection, getDocs, doc, updateDoc, deleteDoc
+  collection, getDocs, doc, updateDoc
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { deleteUserEverywhere } from '../services/adminService';
 import { calculateUserStats } from '../utils/flights';
 
 const ADMIN_EMAIL = 'simone.marras@gmail.com';
@@ -115,7 +116,7 @@ const AdminDashboard = ({ authUser, onClose }) => {
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), type === 'error' ? 9000 : 3000);
   };
 
   // ── Fetch all users ──────────────────────────────────────────────────────
@@ -185,19 +186,23 @@ const AdminDashboard = ({ authUser, onClose }) => {
 
   const handleDelete = (uid, email) => {
     setConfirm({
-      message: `Permanently delete the logbook of "${email}"? All their flights and their leaderboard entry are removed and cannot be recovered. Their sign-in account is not deleted: if they sign in again they start with an empty logbook (to keep someone out, block them instead).`,
+      message: `Permanently delete "${email}"? Their logbook, leaderboard entry, passenger-finder entries, chats and sign-in account are removed and cannot be recovered. They could register again from scratch; to keep someone out, block them instead.`,
       onConfirm: async () => {
         setConfirm(null);
         setActionLoading(uid);
         try {
-          await deleteDoc(doc(db, 'users', uid));
-          // Also remove from publicStats if present
-          try { await deleteDoc(doc(db, 'publicStats', uid)); } catch (_) {}
+          const target = users.find(u => u.uid === uid) || { uid, flights: [] };
+          const result = await deleteUserEverywhere(target);
           setUsers(prev => prev.filter(u => u.uid !== uid));
-          showToast('User deleted.');
           if (expandedUser?.uid === uid) setExpandedUser(null);
+          if (result.viaServer) {
+            showToast(result.accountDeleted ? 'User deleted, including the sign-in account.' : 'User data deleted (there was no sign-in account left).');
+          } else {
+            showToast('Data deleted, but the sign-in account and chats remain: the server function is not deployed. Remove the account in Firebase → Authentication → Users.', 'error');
+          }
         } catch (err) {
-          showToast('Delete failed: ' + err.message, 'error');
+          const reason = String((err && err.message) || 'unknown error');
+          showToast('Delete failed: ' + reason, 'error');
         } finally {
           setActionLoading(null);
         }
