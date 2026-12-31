@@ -216,5 +216,39 @@ await t('no more messages to someone who opted out', assertFails(updateDoc(doc(f
 await t('the chat stays readable', assertSucceeds(getDoc(doc(erin2,'chats/erin2_frank2'))));
 await t('erin can still answer (frank is opted in)', assertSucceeds(updateDoc(doc(erin2,'chats/erin2_frank2'), { messages: arrayUnion(msg('erin2','bye')) })));
 
+
+// ── someone registered with an address they do not own, before its owner did ─
+// (one account, one uid: first the impostor's unconfirmed password session,
+// later the real owner's Google sign-in)
+const T1 = 1700000000, T2 = 1700009000;
+const session = (uid, email, claims) => env.authenticatedContext(uid, { email, ...claims }).firestore();
+const V = 'victim@gmail.com';
+const impostor = session('vic', V, { email_verified: false, auth_time: T1, firebase: { sign_in_provider: 'password' } });
+const impostorLater = session('vic', V, { email_verified: true, auth_time: T1, firebase: { sign_in_provider: 'password' } }); // same old session, token refreshed
+const owner = session('vic', V, { email_verified: true, auth_time: T2, firebase: { sign_in_provider: 'google.com' } });
+const ownerOtherDevice = session('vic', V, { email_verified: true, auth_time: T2 + 500, firebase: { sign_in_provider: 'google.com' } });
+await t('pre-registration: the unconfirmed account can keep a logbook', assertSucceeds(setDoc(doc(impostor,'users/vic'), { ...newUser, email: V, createdVerified: false, flights: [{ id: 'planted' }] })));
+await t('pre-registration: it cannot claim to have been confirmed at creation', assertFails(setDoc(doc(session('vic2', 'v2@example.com', { email_verified: false, auth_time: T1 }),'users/vic2'), { ...newUser, createdVerified: true })));
+await t('pre-registration: it cannot secure the account itself', assertFails(updateDoc(doc(impostor,'users/vic'), { validSince: T1 })));
+await t('pre-registration: it cannot mark the account as Google-secured', assertFails(updateDoc(doc(impostorLater,'users/vic'), { validSince: T1, googleSecured: true })));
+await t('pre-registration: the real owner signs in and secures the account', assertSucceeds(updateDoc(doc(owner,'users/vic'), { validSince: T2, googleSecured: true })));
+await t('pre-registration: the old session can no longer read the logbook', assertFails(getDoc(doc(impostorLater,'users/vic'))));
+await t('pre-registration: …nor write it', assertFails(updateDoc(doc(impostorLater,'users/vic'), { flights: [] })));
+await t('pre-registration: …nor move the cut-off back', assertFails(updateDoc(doc(impostorLater,'users/vic'), { validSince: T1 })));
+await t('pre-registration: …nor appear on the leaderboard', assertFails(setDoc(doc(impostorLater,'publicStats/vic'), { displayName: 'x', totalFlights: 1 })));
+await t('pre-registration: …nor join the passenger finder', assertFails(join(impostorLater, 'vic', 'AZ7_2026-01-01')));
+await t('pre-registration: the owner reads the logbook', assertSucceeds(getDoc(doc(owner,'users/vic'))));
+await t('pre-registration: the owner writes the logbook', assertSucceeds(updateDoc(doc(owner,'users/vic'), { flights: [] })));
+await t('pre-registration: a later sign-in of the owner works too', assertSucceeds(updateDoc(doc(ownerOtherDevice,'users/vic'), { nickname: 'V' })));
+await t('pre-registration: the cut-off cannot be set to an arbitrary time', assertFails(updateDoc(doc(owner,'users/vic'), { validSince: 1 })));
+await t('pre-registration: "created unconfirmed" cannot be rewritten', assertFails(updateDoc(doc(owner,'users/vic'), { createdVerified: true })));
+// an account confirmed by email (no Google): secured at its first confirmed session
+const pw = session('pw1', 'pw1@example.com', { email_verified: true, auth_time: T2, firebase: { sign_in_provider: 'password' } });
+await t('password account: create with truthful flag', assertSucceeds(setDoc(doc(pw,'users/pw1'), { ...newUser, createdVerified: true })));
+await t('password account: secured at the first confirmed session', assertSucceeds(updateDoc(doc(pw,'users/pw1'), { validSince: T2 })));
+await t('password account: cannot claim a Google sign-in', assertFails(updateDoc(doc(pw,'users/pw1'), { validSince: T2, googleSecured: true })));
+// accounts from before this change (no such fields) keep working
+await t('existing accounts are unaffected', assertSucceeds(updateDoc(doc(bob,'users/bob'), { nickname: 'Bobby' })));
+
 console.log(`rules: ${pass} passed, ${fail} failed`);
 await env.cleanup(); process.exit(fail?1:0);

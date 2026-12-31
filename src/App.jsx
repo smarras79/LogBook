@@ -196,6 +196,28 @@ const FlightTracker = () => {
   const lastSavedRef = useRef(null);
   const [saveError, setSaveError] = useState('');
 
+  // Shuts out sessions that began before the account's owner was confirmed
+  // (see "validSince" in firestore.rules): done once when the address is first
+  // confirmed, and once more at the first Google sign-in. Returns true when the
+  // logbook was created by an unconfirmed session and is now taken over by a
+  // Google sign-in, so that its owner can be told to look at its contents.
+  const secureAccount = async (firebaseUser, userDocRef, data) => {
+    try {
+      if (!firebaseUser.emailVerified) return false;
+      const { claims } = await firebaseUser.getIdTokenResult();
+      if (claims.email_verified !== true) return false; // the token is refreshed shortly; next time
+      const viaGoogle = claims.firebase?.sign_in_provider === 'google.com';
+      if (data.validSince && !(viaGoogle && !data.googleSecured)) return false;
+      const authTime = Number(claims.auth_time);
+      if (!authTime) return false;
+      await updateDoc(userDocRef, viaGoogle ? { validSince: authTime, googleSecured: true } : { validSince: authTime });
+      return viaGoogle && data.createdVerified === false;
+    } catch (e) {
+      console.error('Could not secure the account:', e.code || e.message);
+      return false;
+    }
+  };
+
   const commitFlights = (next) => {
     flightsRef.current = next;
     setFlights(next);
@@ -271,6 +293,11 @@ const FlightTracker = () => {
             if (Object.keys(updates).length > 0) {
               try { await updateDoc(userDocRef, updates); } catch (e) { console.error('Profile update failed', e.code); }
             }
+            const inherited = await secureAccount(firebaseUser, userDocRef, data);
+            if (inherited && loadedFlights.length > 0) {
+              showAlert(`This account already held ${loadedFlights.length} flight${loadedFlights.length === 1 ? '' : 's'}, saved before its email address was confirmed. If you did not add them yourself, delete them: someone else may have registered with your address before you did. They no longer have access.`,
+                { tone: 'warning', title: 'Check your logbook' });
+            }
           } else {
             // Create user document — auto-seed admin for the primary admin email
             const isInitialAdmin = firebaseUser.email === INITIAL_ADMIN_EMAIL && firebaseUser.emailVerified;
@@ -282,8 +309,10 @@ const FlightTracker = () => {
               flightMatchingOptIn: false,
               nickname: '',
               isAdmin: isInitialAdmin,
-              blocked: false
+              blocked: false,
+              createdVerified: firebaseUser.emailVerified === true
             });
+            await secureAccount(firebaseUser, userDocRef, {});
             setIsAdmin(isInitialAdmin);
             setContestOptIn(false);
             setFlightMatchingOptIn(false);
@@ -436,6 +465,7 @@ const FlightTracker = () => {
         } catch (e) { /* the periodic check picks it up */ }
         // (the link may belong to another account than the one signed in here)
         const mine = auth.currentUser.emailVerified;
+        if (mine) await secureAccount(auth.currentUser, doc(db, 'users', auth.currentUser.uid), {});
         setEmailVerified(mine);
         showToast('Email confirmed', { detail: mine ? 'Leaderboard, passenger finder and chat are now available' : '', duration: 6000 });
       } else {
@@ -497,6 +527,7 @@ const FlightTracker = () => {
         await auth.currentUser.reload();
         if (!stopped && auth.currentUser && auth.currentUser.emailVerified) {
           await auth.currentUser.getIdToken(true); // the database checks the refreshed sign-in
+          await secureAccount(auth.currentUser, doc(db, 'users', auth.currentUser.uid), {});
           if (!stopped) {
             setEmailVerified(true);
             showToast('Email confirmed', { detail: 'Leaderboard, passenger finder and chat are now available' });

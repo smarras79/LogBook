@@ -17,8 +17,39 @@ service cloud.firestore {
     // A blocked account can do nothing that others can see, whatever program
     // it uses to talk to the database (the website only signs it out).
     function notBlocked() {
-      return !(exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) == true);
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) || (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) != true &&
+        sessionCurrent(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+      );
+    }
+
+    // Sessions that began before the account was secured are shut out.
+    //
+    // Someone can register a password account under an address they do not
+    // own; they cannot confirm it. When the real owner later signs in (with
+    // Google, or by confirming the address), the site records the time of that
+    // sign-in in "validSince". From then on only sessions that started at or
+    // after that moment can use the account, so a session the impostor still
+    // has open is locked out of the logbook for good.
+    function sessionCurrent(data) {
+      return !('validSince' in data) || request.auth.token.auth_time >= data.validSince;
+    }
+
+    // "validSince" can only be set by a confirmed owner, to the start of their
+    // own session; "googleSecured" only from a Google sign-in; "createdVerified"
+    // records truthfully whether the account was confirmed when it was created.
+    function validSecurityFields(data) {
+      return (!('validSince' in data) || (
+          request.auth.token.email_verified == true &&
+          data.validSince == request.auth.token.auth_time)) &&
+        (!('googleSecured' in data) || (
+          data.googleSecured == true && 'validSince' in data &&
+          request.auth.token.firebase.sign_in_provider == 'google.com'));
+    }
+
+    function truthfulCreatedFlag(data) {
+      return !('createdVerified' in data) ||
+        data.createdVerified == (request.auth.token.get('email_verified', false) == true);
     }
 
     // The owner of the site: the designated address, confirmed by Google.
@@ -69,21 +100,28 @@ service cloud.firestore {
 
     // A user's private logbook. Only that user (and the admin) can read it.
     match /users/{userId} {
-      allow get: if signedIn() && request.auth.uid == userId;
+      allow get: if signedIn() && request.auth.uid == userId &&
+        (resource == null || sessionCurrent(resource.data));
 
       // New accounts start as ordinary, unblocked users.
       allow create: if signedIn() && request.auth.uid == userId &&
         request.resource.data.get('isAdmin', false) == false &&
         request.resource.data.get('blocked', false) == false &&
         validUserDoc(request.resource.data) &&
+        validSecurityFields(request.resource.data) &&
+        truthfulCreatedFlag(request.resource.data) &&
         ownEmail(request.resource.data);
 
       // Owners can edit their logbook but can neither make themselves admin
       // nor lift a block, and a blocked account cannot write at all.
       allow update: if signedIn() && request.auth.uid == userId &&
         resource.data.get('blocked', false) != true &&
+        sessionCurrent(resource.data) &&
         privilegedFieldsUnchanged() &&
         validUserDoc(request.resource.data) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['validSince', 'googleSecured', 'createdVerified']) ||
+          (validSecurityFields(request.resource.data) &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdVerified']))) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
           ownEmail(request.resource.data));
 

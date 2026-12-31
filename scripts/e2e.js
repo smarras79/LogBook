@@ -191,7 +191,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     const DOCS2 = 'http://127.0.0.1:8085/v1/projects/flightlog-82a3c/databases/(default)/documents';
     const docExists = async (p) => (await fetch(`${DOCS2}/${p}`, { headers: OWNER })).status === 200;
     const victimEmail = `leaving${Date.now()}@example.com`;
-    await newAccount('simone.marras@gmail.com');
+    const ownerUid = await newAccount('simone.marras@gmail.com');
     const victim = await newAccount(victimEmail);
     await fetch(`${DOCS2}/users?documentId=${victim}`, { method: 'POST', headers: OWNER, body: JSON.stringify({ fields: {
       email: { stringValue: victimEmail }, nickname: { stringValue: 'Leaving' }, isAdmin: { booleanValue: false }, blocked: { booleanValue: false },
@@ -208,6 +208,11 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await adminPage.locator('button[type="submit"]').click();
     await adminPage.locator('button[title="Admin Dashboard"]').waitFor({ timeout: 15000 }).catch(() => {});
     check('the site owner sees the admin button', (await adminPage.locator('button[title="Admin Dashboard"]').count()) === 1);
+    {
+      const ownerDoc = await (await fetch(`${DOCS2}/users/${ownerUid}`, { headers: OWNER })).json();
+      const f = ownerDoc.fields || {};
+      check('a confirmed account is secured at its first sign-in (older sessions are shut out)', Number(f.validSince && f.validSince.integerValue) > 1600000000 && f.createdVerified && f.createdVerified.booleanValue === true, JSON.stringify(Object.keys(f)));
+    }
     await adminPage.locator('button[title="Admin Dashboard"]').click();
     await adminPage.fill('input[placeholder^="Search by email"]', victimEmail);
     await adminPage.locator('button[title="Delete user"]').first().waitFor({ timeout: 10000 }).catch(() => {});
