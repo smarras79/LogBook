@@ -1693,6 +1693,7 @@ const FlightTracker = () => {
 
     const updated = flightsRef.current.filter(x => x.id !== flightId);
     commitFlights(updated);
+    showToast('Flight deleted', { detail: [`${target.origin} → ${target.destination}`, target.date ? formatDate(target.date) : ''].filter(Boolean).join(' · ') });
 
     // Stop listing the user as a passenger of a flight they no longer have.
     if (target && authUser && flightMatchingOptIn && registryKey(target) &&

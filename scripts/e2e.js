@@ -193,7 +193,12 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await page.locator('[aria-label="Delete flight"]').first().click();
   await dialog.locator('button', { hasText: 'Delete flight' }).click();
   await page.waitForTimeout(1500);
+  const deletedText = (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' ');
+  await shot('10-deleted-confirmation');
+  check('deleting a flight shows a confirmation', /Flight deleted/.test(deletedText), deletedText);
   check('confirming deletes the flight', (await countFlights()) === before - 1, `${before} → ${await countFlights()}`);
+  await page.waitForTimeout(4500);
+  check('confirmations disappear by themselves', (await page.locator('[data-app-toast]').count()) === 0);
   check('no browser alert/confirm boxes were used', dialogs.length === 0, dialogs.join(' | '));
 
   check('no JavaScript errors', errors.length === 0, errors.slice(0, 3).join(' | '));
