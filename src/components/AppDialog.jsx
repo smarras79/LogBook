@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, AlertCircle, CheckCircle, Info, Trash2 } from 'lucide-react';
+import { AlertTriangle, AlertCircle, Check, CheckCircle, Info, Trash2 } from 'lucide-react';
 
 // Site-styled replacement for the browser's alert() and confirm() boxes.
 //
 //   showAlert('Saved.', { tone: 'success' });
 //   if (await showConfirm('This cannot be undone.', { title: 'Delete this flight?', danger: true })) …
+//
+//   showToast('Flight added', { detail: 'VCE → FRA · Dec 27, 2026' });
 //
 // <AppDialogHost /> is mounted once (src/index.jsx) and shows them one at a time.
 
@@ -38,6 +40,23 @@ export const showConfirm = (message, { title, danger = false, tone, confirmLabel
     confirmLabel: confirmLabel || (danger ? 'Delete' : 'OK'),
     cancelLabel,
   });
+
+// A short confirmation that needs no answer ("Flight added"). It appears at the
+// bottom of the screen and goes away by itself, so adding several flights in a
+// row is not interrupted.
+let toasts = [];
+const toastListeners = new Set();
+const publishToasts = () => toastListeners.forEach(fn => fn(toasts));
+const dismissToast = (id) => {
+  toasts = toasts.filter(t => t.id !== id);
+  publishToasts();
+};
+export const showToast = (message, { detail = '', duration = 4000 } = {}) => {
+  const id = nextId++;
+  toasts = [...toasts, { id, message, detail }].slice(-3);
+  publishToasts();
+  setTimeout(() => dismissToast(id), duration);
+};
 
 const baseButton = {
   padding: '11px 22px', borderRadius: '10px', fontSize: '14px', fontWeight: 600,
@@ -80,13 +99,16 @@ export function AppDialogHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId]);
 
-  if (!current) return null;
+  const toastStack = <ToastStack />;
+  if (!current) return toastStack;
   const tone = TONES[current.tone] || TONES.warning;
   const { Icon } = tone;
   const isConfirm = current.kind === 'confirm';
   const title = current.title || tone.title;
 
   return (
+    <>
+    {toastStack}
     <div
       data-app-dialog={current.kind}
       onMouseDown={(e) => { if (e.target === e.currentTarget) close(false); }}
@@ -142,6 +164,53 @@ export function AppDialogHost() {
           </button>
         </div>
       </div>
+    </div>
+    </>
+  );
+}
+
+function ToastStack() {
+  const [items, setItems] = useState(toasts);
+  useEffect(() => {
+    toastListeners.add(setItems);
+    return () => { toastListeners.delete(setItems); };
+  }, []);
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        position: 'fixed', left: 0, right: 0, bottom: '24px', zIndex: 100001, pointerEvents: 'none',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '0 16px',
+        fontFamily: 'sans-serif',
+      }}
+    >
+      {items.map(t => (
+        <div
+          key={t.id}
+          data-app-toast
+          onClick={() => dismissToast(t.id)}
+          style={{
+            pointerEvents: 'auto', cursor: 'pointer', maxWidth: '100%', boxSizing: 'border-box',
+            display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 18px 12px 14px',
+            background: '#111', color: '#fff', borderRadius: '14px', fontSize: '14px',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.25)', animation: 'app-toast-in 0.2s ease-out',
+          }}
+        >
+          <div style={{
+            flexShrink: 0, width: '28px', height: '28px', borderRadius: '50%', background: '#16a34a',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <Check size={16} color="#fff" strokeWidth={3} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600 }}>{t.message}</div>
+            {t.detail && <div style={{ fontSize: '13px', color: '#cbd5e1', marginTop: '2px' }}>{t.detail}</div>}
+          </div>
+        </div>
+      ))}
+      <style>{'@keyframes app-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }'}</style>
     </div>
   );
 }

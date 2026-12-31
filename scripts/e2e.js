@@ -123,6 +123,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await add.click();
     await page.waitForTimeout(2500);
   }
+  check('each imported flight is confirmed', (await page.locator('[data-app-toast]').count()) >= 1, (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' '));
   await step('added'); await shot('4-added');
   check('no airport warning while adding the found flights', (await page.locator('[data-app-dialog]').count()) === 0 && dialogs.length === 0, dialogs.join(' | '));
   const close = page.locator('button[aria-label="Close"]').first();
@@ -157,8 +158,11 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await page.fill('input[placeholder^="To"]', 'EDDM');
   await page.locator('input[type="date"]').first().fill('2026-11-02');
   await page.locator('form button[type="submit"]').click();
-  await page.waitForTimeout(4000);
+  await page.locator('[data-app-toast]').first().waitFor({ timeout: 8000 }).catch(() => {});
   await step('manual'); await shot('7-manual-added');
+  const toastText = await page.locator('[data-app-toast]').allInnerTexts();
+  await shot('7b-added-confirmation');
+  check('adding a flight shows a confirmation', toastText.some(t => /Flight added to your logbook/.test(t) && /VCE → MUC/.test(t)), toastText.join(' | '));
   check('a flight entered with ICAO codes is saved as VCE → MUC', /VCE/.test(await page.innerText('body')) && /MUC/.test(await page.innerText('body')), dialogs.join(' | '));
 
   // ── site-styled dialogs instead of browser pop-ups ─────────────────────────

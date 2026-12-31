@@ -31,7 +31,7 @@ import { LANDMARK_DETECTION_VERSION, generateId, ensureUniqueIds, stripImportLef
 import { detectLandmarksHybrid } from './services/landmarkService';
 import { scanGmailForFlights, toSavableFlight, GmailScanError } from './services/gmailImportService';
 import GmailDateRangeModal from './components/GmailDateRangeModal';
-import { showAlert, showConfirm } from './components/AppDialog';
+import { showAlert, showConfirm, showToast } from './components/AppDialog';
 import { formatDate } from './utils/formatters';
 import useFlightStats from './hooks/useFlightStats';
 import LandingPage from './components/LandingPage';
@@ -1417,6 +1417,15 @@ const FlightTracker = () => {
           } catch (regError) {
             console.error('Error registering flight:', regError.code || regError.message);
           }
+        }
+
+        // Tell the user it worked.
+        {
+          const route = (newRecord.legs && newRecord.legs.length > 1)
+            ? [newRecord.legs[0].origin, ...newRecord.legs.map(l => l.destination)].join(' → ')
+            : `${newRecord.origin} ${newRecord.isRoundTrip ? '⇄' : '→'} ${newRecord.destination}`;
+          const detail = [route, newRecord.date ? formatDate(newRecord.date) : ''].filter(Boolean).join(' · ');
+          showToast(isEdit ? 'Flight updated' : (newRecord.isRoundTrip ? 'Round trip added to your logbook' : 'Flight added to your logbook'), { detail });
         }
 
         // Only reset form if not skipping (imports never touch the form)
