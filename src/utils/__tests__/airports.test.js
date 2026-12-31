@@ -1,5 +1,5 @@
 import { findAirport, normaliseAirportCode, searchAllAirports } from '../../data/airportLookup';
-import { fetchAirportData, stripImportLeftovers, registryKey, calculateUserStats, flightCouldHaveLandmarks, LANDMARK_DETECTION_VERSION } from '../flights';
+import { milesByServiceClass, fetchAirportData, stripImportLeftovers, registryKey, calculateUserStats, flightCouldHaveLandmarks, LANDMARK_DETECTION_VERSION } from '../flights';
 import { getAirlineAlliance } from '../airlines';
 import { getContinent, searchAirports } from '../geo';
 import AIRPORTS_DATABASE from '../../data/airports';
@@ -89,6 +89,19 @@ describe('flight helpers', () => {
     }]);
     expect(stats.uniqueAirports).toBe(3);
     expect(stats.uniqueCountries).toBe(3);
+  });
+
+  test('miles by class: round trips double, legs count in their own cabin, total matches', () => {
+    const flights = [
+      { distance: 1000, serviceClass: 'Economy' },
+      { distance: 2000, serviceClass: 'Business', isRoundTrip: true },
+      { distance: 4000, serviceClass: 'Economy', legs: [
+        { distance: 400, serviceClass: 'Economy' }, { distance: 3600, serviceClass: 'First' } ] },
+      { distance: 500 },                               // no class recorded: economy
+      { distance: 0, serviceClass: 'Business' },
+    ];
+    expect(milesByServiceClass(flights)).toEqual([['First', 3600], ['Business', 4000], ['Economy', 1900]]);
+    expect(milesByServiceClass([])).toEqual([]);
   });
 
   test('a flight already scanned with no landmarks is not pending forever', () => {

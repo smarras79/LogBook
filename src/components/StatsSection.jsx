@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart3, ChevronDown, ChevronUp, Settings, Plane, Globe, Map, Flag, MapPin, CloudRain, Moon, Users, DollarSign, CreditCard, Trophy, Mountain } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronUp, Settings, Plane, Globe, Map, Flag, MapPin, CloudRain, Moon, Users, DollarSign, CreditCard, Trophy, Mountain, Armchair } from 'lucide-react';
 import { statCard, statVal, statLbl } from '../styles/constants';
 import { ALLIANCE_STYLES, ALLIANCE_MEMBERS_DISPLAY } from '../data/airlines';
 import { isAirlineMatch } from '../utils/airlines';
@@ -71,7 +71,7 @@ function StatsSection({
   totalCarbonKg, totalCarbonTons, totalFlightCarbonKg, totalFlightCarbonTons,
   allFeatures, topFeatures, allAirlines, topAirlines, allAircraft, topAircraft,
   sortedAlliances, dominantAlliance, totalFlightsWithAirlines,
-  sortedClasses, sortedCarbonByClass, paymentStats, groupedFlights
+  sortedClasses, milesByClass = [], sortedCarbonByClass, paymentStats, groupedFlights
 }) {
   const [statsExpanded, setStatsExpanded] = useState(() => {
     return readStored('statsExpanded', true);
@@ -83,7 +83,7 @@ function StatsSection({
     const defaults = {
       flights: true, miles: true, routes: true, countries: true,
       continents: true, airports: true, co2: true, alliance: true,
-      moon: true, world: true, passengers: true, money: true, milesSpent: true
+      moon: true, world: true, passengers: true, money: true, milesSpent: true, classMiles: true
     };
     const saved = readStored('visibleStats', null);
     return saved && typeof saved === 'object' ? { ...defaults, ...saved } : defaults;
@@ -177,6 +177,7 @@ function StatsSection({
               {[
                 { key: 'flights', label: '\u2708\uFE0F Flights' },
                 { key: 'miles', label: '\uD83C\uDF0D Miles' },
+                { key: 'classMiles', label: '\uD83D\uDCBA Miles by Class' },
                 { key: 'routes', label: '\uD83D\uDDFA\uFE0F Routes' },
                 { key: 'countries', label: '\uD83C\uDFF3\uFE0F Countries' },
                 { key: 'continents', label: '\uD83C\uDF0E Continents' },
@@ -229,6 +230,34 @@ function StatsSection({
             )}
             {visibleStats.miles && (
               <div style={statCard}><Globe size={20}/><div style={statVal}>{totalMiles.toLocaleString()}</div><div style={statLbl}>Total Miles</div></div>
+            )}
+            {visibleStats.classMiles && milesByClass.length > 0 && (
+              <div data-stat="miles-by-class" style={{ ...statCard, gridColumn: 'span 2', textAlign: 'left', display: 'flex', flexDirection: 'column' }}>
+                <div style={{ textAlign: 'center' }}>
+                  <Armchair size={20}/>
+                  <div style={{ ...statLbl, margin: '10px 0 12px' }}>Miles by Class</div>
+                </div>
+                <div style={{ display: 'grid', gap: '8px', flex: 1, alignContent: 'center' }}>
+                  {milesByClass.map(([name, miles]) => {
+                    const color = name === 'Economy' ? '#d97706' : name === 'Premium Economy' ? '#16a34a' : name === 'Business' ? '#2563eb' : '#ca8a04';
+                    const label = name === 'Economy' ? '🐔 Chicken' : name === 'Premium Economy' ? '💺 Premium Eco' : name === 'Business' ? '💼 Business' : '👑 First';
+                    const share = totalMiles > 0 ? Math.min(100, (miles / totalMiles) * 100) : 0;
+                    return (
+                      <div key={name}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}>
+                          <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
+                          <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                            {miles.toLocaleString()} <span style={{ fontWeight: 'normal', color: '#888', fontSize: '11px' }}>mi · {share < 1 && share > 0 ? '<1' : Math.round(share)}%</span>
+                          </span>
+                        </div>
+                        <div style={{ height: '4px', background: '#eee', borderRadius: '2px', marginTop: '4px' }}>
+                          <div style={{ height: '100%', width: `${share}%`, background: color, borderRadius: '2px' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
             {visibleStats.routes && (
               <div style={statCard}><Map size={20}/><div style={statVal}>{Object.keys(groupedFlights).length}</div><div style={statLbl}>Unique Routes</div></div>

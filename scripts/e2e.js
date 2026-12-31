@@ -156,6 +156,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await shot('6-icao-picker');
   check('typing an ICAO code (LIPZ) suggests the airport', /Venice/.test(await page.innerText('body')));
   await page.fill('input[placeholder^="To"]', 'EDDM');
+  await page.locator('select', { hasText: 'Business' }).first().selectOption('Business');
   await page.locator('input[type="date"]').first().fill('2026-11-02');
   await page.locator('form button[type="submit"]').click();
   await page.locator('[data-app-toast]').first().waitFor({ timeout: 8000 }).catch(() => {});
@@ -191,6 +192,28 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await shot('8b-edited-confirmation');
   check('editing a flight shows a confirmation', /Flight updated/.test(editedText) && !/added/.test(editedText), editedText);
   check('the edit is shown in the logbook', /Air Canada Rouge/.test(await page.innerText('body')));
+
+  // ── copying a flight ───────────────────────────────────────────────────────
+  await page.waitForTimeout(4200);
+  await page.locator('[aria-label="Copy flight"]').first().click();
+  await page.locator('[data-app-toast]').first().waitFor({ timeout: 5000 }).catch(() => {});
+  const copiedText = (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' ');
+  check('copying a flight shows a confirmation', /Flight copied/.test(copiedText), copiedText);
+  await page.locator('input[type="date"]').first().fill('2026-11-20');
+  await page.locator('form button[type="submit"]').click();
+  await page.locator('[data-app-toast]', { hasText: 'Copy added' }).waitFor({ timeout: 8000 }).catch(() => {});
+  const copySaved = (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' ');
+  await shot('8c-copy-confirmation');
+  check('saving the copy confirms it was added', /Copy added to your logbook/.test(copySaved), copySaved);
+
+  // ── miles by class card ────────────────────────────────────────────────────
+  const classCard = page.locator('[data-stat="miles-by-class"]');
+  const classText = (await classCard.count()) ? (await classCard.innerText()).replace(/\s+/g, ' ') : '';
+  const classMiles = (classText.match(/([\d,]+) mi/g) || []).reduce((sum, m) => sum + Number(m.replace(/[^\d]/g, '')), 0);
+  const totalMilesShown = Number((((await page.innerText('body')).match(/([\d,]+)\s*TOTAL MILES/) || [])[1] || '0').replace(/,/g, ''));
+  await classCard.scrollIntoViewIfNeeded().catch(() => {});
+  await shot('8d-miles-by-class');
+  check('the miles-by-class card adds up to total miles', classMiles > 0 && Math.abs(classMiles - totalMilesShown) <= 2 && /Business/.test(classText) && /Chicken/.test(classText), `${classText} | total ${totalMilesShown}`);
 
   const countFlights = async () => Number(((await page.innerText('body')).match(/(\d+)\s*TOTAL FLIGHTS/) || [])[1]);
   const before = await countFlights();

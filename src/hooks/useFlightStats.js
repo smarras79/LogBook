@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { getPassengerEstimate, getCarbonEstimate } from '../utils/flights';
+import { getPassengerEstimate, getCarbonEstimate, milesByServiceClass } from '../utils/flights';
 import { getAirlineAlliance } from '../utils/airlines';
 import { getContinent, normaliseCountry } from '../utils/geo';
 
@@ -210,6 +210,8 @@ const useFlightStats = (flights) => {
       return classOrder.indexOf(a[0]) - classOrder.indexOf(b[0]);
     });
 
+    const milesByClass = milesByServiceClass(flights);
+
     // Personal carbon footprint by class (calculated per leg for multi-leg trips)
     const carbonByClass = {};
     flights.forEach(f => {
@@ -347,6 +349,7 @@ const useFlightStats = (flights) => {
       dominantAlliance,
       classStats,
       sortedClasses,
+      milesByClass,
       carbonByClass,
       sortedCarbonByClass,
       paymentStats,

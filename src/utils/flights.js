@@ -57,6 +57,30 @@ export const registryKey = (flight) =>
     ? `${flight.flightNumber}_${flight.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
     : '';
 
+// Miles flown in each cabin class, best cabin first. Round trips count twice
+// and each leg of a connecting trip counts in its own cabin, so the figures add
+// up to the "Total Miles" card.
+export const SERVICE_CLASS_ORDER = ['First', 'Business', 'Premium Economy', 'Economy'];
+
+export const milesByServiceClass = (flights) => {
+  const totals = {};
+  const add = (cls, miles) => {
+    const name = SERVICE_CLASS_ORDER.includes(cls) ? cls : 'Economy';
+    if (miles > 0) totals[name] = (totals[name] || 0) + miles;
+  };
+  (flights || []).forEach(f => {
+    const rt = f.isRoundTrip ? 2 : 1;
+    const legs = Array.isArray(f.legs) ? f.legs : [];
+    const legMiles = legs.reduce((sum, leg) => sum + (leg.distance || 0), 0);
+    if (legs.length > 1 && legMiles > 0) {
+      legs.forEach(leg => add(leg.serviceClass, (leg.distance || 0) * rt));
+    } else {
+      add(f.serviceClass || (legs[0] && legs[0].serviceClass), (f.distance || 0) * rt);
+    }
+  });
+  return SERVICE_CLASS_ORDER.filter(cls => totals[cls]).map(cls => [cls, Math.round(totals[cls])]);
+};
+
 // Get FlightRadar24 URL for a flight number
 export const getFlightRadar24Url = (flightNumber, date) => {
   if (!flightNumber) return null;

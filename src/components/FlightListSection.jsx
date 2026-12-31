@@ -653,7 +653,7 @@ const FlightListSection = ({
                         size={14}
                         style={{ cursor: 'pointer', color: '#888' }}
                         title="Duplicate this flight"
-                        onClick={() => handleCopyFlight(f)}
+                        role="button" aria-label="Copy flight" onClick={() => handleCopyFlight(f)}
                       />
                       <Edit2
                         size={14}

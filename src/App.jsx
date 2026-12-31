@@ -175,6 +175,7 @@ const FlightTracker = () => {
   // ── Flight persistence ───────────────────────────────────────────────────
   // flightsRef always holds the latest list (state updates are asynchronous, and
   // several flights can be added back-to-back during an import).
+  const formSourceRef = useRef(null); // 'copy' | 'reverse' while the form holds a copied flight
   const flightsRef = useRef([]);
   const currentUidRef = useRef(null);       // uid whose flights are loaded; null while signed out/loading
   const saveStateRef = useRef({ saving: false });
@@ -1425,7 +1426,13 @@ const FlightTracker = () => {
             ? [newRecord.legs[0].origin, ...newRecord.legs.map(l => l.destination)].join(' → ')
             : `${newRecord.origin} ${newRecord.isRoundTrip ? '⇄' : '→'} ${newRecord.destination}`;
           const detail = [route, newRecord.date ? formatDate(newRecord.date) : ''].filter(Boolean).join(' · ');
-          showToast(isEdit ? 'Flight updated' : (newRecord.isRoundTrip ? 'Round trip added to your logbook' : 'Flight added to your logbook'), { detail });
+          const source = isImport ? null : formSourceRef.current;
+          const title = isEdit ? 'Flight updated'
+            : source === 'copy' ? 'Copy added to your logbook'
+            : source === 'reverse' ? 'Return flight added to your logbook'
+            : newRecord.isRoundTrip ? 'Round trip added to your logbook' : 'Flight added to your logbook';
+          showToast(title, { detail });
+          if (!isImport) formSourceRef.current = null;
         }
 
         // Only reset form if not skipping (imports never touch the form)
@@ -1485,7 +1492,7 @@ const FlightTracker = () => {
     allFeatures, topFeatures, allAirlines, topAirlines,
     allAircraft, topAircraft,
     totalFlightsWithAirlines, sortedAlliances, dominantAlliance,
-    sortedClasses, sortedCarbonByClass,
+    sortedClasses, milesByClass, sortedCarbonByClass,
     paymentStats, groupedFlights, sortedGroups,
     groupedByCountry, groupedByContinent,
   } = useFlightStats(flights);
@@ -1511,6 +1518,8 @@ const FlightTracker = () => {
 
   const handleCopyFlight = (flight) => {
     setEditingFlight(null); // Not editing, creating new
+    formSourceRef.current = 'copy';
+    showToast('Flight copied', { detail: `${flight.origin} → ${flight.destination} · choose a date and save to add it` });
     
     // Check if flight has multiple legs
     const hasMultipleLegs = flight.legs && flight.legs.length > 1;
@@ -1569,6 +1578,8 @@ const FlightTracker = () => {
   // Handler to create a return flight (reverse origin and destination)
   const handleReverseFlight = (flight) => {
     setEditingFlight(null); // Not editing, creating new
+    formSourceRef.current = 'reverse';
+    showToast('Return route copied', { detail: `${flight.destination} → ${flight.origin} · choose a date and save to add it` });
     
     // Check if flight has multiple legs
     const hasMultipleLegs = flight.legs && flight.legs.length > 1;
@@ -1629,6 +1640,7 @@ const FlightTracker = () => {
   // Handler to edit a specific flight within a group
   const handleEditFlight = (flight) => {
     setEditingFlight(flight);
+    formSourceRef.current = null;
     
     // Check if flight has multiple legs
     const hasMultipleLegs = flight.legs && flight.legs.length > 1;
@@ -1989,6 +2001,7 @@ const FlightTracker = () => {
             });
             setAirportSuggestions([]);
             setActiveAirportField(null);
+            formSourceRef.current = null;
             setShowForm(true);
           }} style={{ background: '#000', color: '#fff', border: 'none', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', display: 'flex', alignItems: 'center', lineHeight: '18px' }}>
             + Manual Add
@@ -2415,6 +2428,7 @@ const FlightTracker = () => {
         dominantAlliance={dominantAlliance}
         totalFlightsWithAirlines={totalFlightsWithAirlines}
         sortedClasses={sortedClasses}
+        milesByClass={milesByClass}
         sortedCarbonByClass={sortedCarbonByClass}
         paymentStats={paymentStats}
         groupedFlights={groupedFlights}
@@ -2453,6 +2467,7 @@ const FlightTracker = () => {
           statusMsg={statusMsg}
           onSubmit={handleSubmit}
           onClose={() => {
+            formSourceRef.current = null;
             setShowForm(false);
             setEditingFlight(null);
             setFormData({
