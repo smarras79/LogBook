@@ -53,6 +53,8 @@ const alice = await register('alice@example.com', { flights: [FLIGHT, { id: '2',
 // alice is still signed in: leaderboard entry, passenger-finder entry, a chat with bob
 await setDoc(doc(db, 'publicStats', alice), { displayName: 'Alice', totalMiles: 10, totalFlights: 2, uniqueCountries: 2, uniqueAirports: 3, totalCO2: 5, updatedAt: 'now' });
 await setDoc(doc(db, 'flightRegistry', KEY, 'passengers', alice), { uid: alice, nickname: 'Alice', addedAt: 'now' });
+// …and an entry for a flight she has since removed from her logbook
+await setDoc(doc(db, 'flightRegistry', 'AZ610_2025-05-05', 'passengers', alice), { uid: alice, nickname: 'Alice', addedAt: 'then' });
 const chatId = [alice, bob].sort().join('_');
 await setDoc(doc(db, 'chats', chatId), { participants: [alice, bob], messages: [] });
 await updateDoc(doc(db, 'chats', chatId), { messages: arrayUnion({ from: alice, nickname: 'Alice', text: 'hello', ts: 'now' }) });
@@ -75,10 +77,11 @@ await refused('the admin cannot delete their own account', deleteUser({ uid: adm
 
 // the real thing
 const result = (await deleteUser({ uid: alice })).data;
-ok('reports what it removed', result.accountDeleted === true && result.logbookDeleted === true && result.registryEntries === 1 && result.chats === 1, JSON.stringify(result));
+ok('reports what it removed', result.accountDeleted === true && result.logbookDeleted === true && result.registryEntries === 2 && result.chats === 1, JSON.stringify(result));
 ok('logbook is gone', !(await exists(`users/${alice}`)));
 ok('leaderboard entry is gone', !(await exists(`publicStats/${alice}`)));
 ok('passenger-finder entry is gone', !(await exists(`flightRegistry/${KEY}/passengers/${alice}`)));
+ok('the entry of a flight no longer in the logbook is gone too', !(await exists(`flightRegistry/AZ610_2025-05-05/passengers/${alice}`)));
 ok('their chats are gone', !(await exists(`chats/${chatId}`)));
 ok('sign-in account is gone', !(await accountExists(alice)));
 ok('other users are untouched', (await exists(`users/${bob}`)) && (await exists(`flightRegistry/${KEY}/passengers/${bob}`)) && (await accountExists(bob)) && (await exists(`users/${mallory}`)));
@@ -97,6 +100,23 @@ await refused('an appointed admin cannot delete the primary admin', deleteUser({
 const byBob = (await deleteUser({ uid: mallory })).data;
 ok('an appointed admin can delete a user', byBob.accountDeleted === true && !(await accountExists(mallory)) && !(await exists(`users/${mallory}`)));
 ok('the primary admin is still there', (await accountExists(admin)) && (await exists(`users/${admin}`)));
+
+// only the site owner can remove an admin; a blocked admin has no powers
+const carl = await register('carl@example.com');
+const dora = await register('dora@example.com');
+await login('simone.marras@gmail.com');
+await updateDoc(doc(db, 'users', carl), { isAdmin: true });
+await login('bob@example.com');
+await refused('an appointed admin cannot delete another admin', deleteUser({ uid: carl }), 'permission-denied');
+ok('…and nothing was removed', (await accountExists(carl)) && (await exists(`users/${carl}`)));
+await login('simone.marras@gmail.com');
+await updateDoc(doc(db, 'users', bob), { blocked: true });
+await login('bob@example.com');
+await refused('a blocked admin is refused', deleteUser({ uid: dora }), 'permission-denied');
+ok('…and nothing was removed', (await accountExists(dora)) && (await exists(`users/${dora}`)));
+await login('simone.marras@gmail.com');
+const byOwner = (await deleteUser({ uid: carl })).data;
+ok('the site owner can delete an admin', byOwner.accountDeleted === true && !(await accountExists(carl)));
 
 await signOut(auth);
 console.log(`functions: ${pass} passed, ${fail} failed`);

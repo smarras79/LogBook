@@ -11,7 +11,21 @@ service cloud.firestore {
     // for everything other users can see, so nobody can act under an address
     // that is not theirs.
     function verified() {
-      return signedIn() && request.auth.token.email_verified == true;
+      return signedIn() && request.auth.token.email_verified == true && notBlocked();
+    }
+
+    // A blocked account can do nothing that others can see, whatever program
+    // it uses to talk to the database (the website only signs it out).
+    function notBlocked() {
+      return !(exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) == true);
+    }
+
+    // The owner of the site: the designated address, confirmed by Google.
+    function isPrimaryAdmin() {
+      return signedIn() &&
+        request.auth.token.email == 'simone.marras@gmail.com' &&
+        request.auth.token.email_verified == true;
     }
 
     // The designated admin (must be a verified address, so nobody can become
@@ -19,13 +33,11 @@ service cloud.firestore {
     // whose own document was flagged isAdmin BY AN ADMIN (users cannot set
     // that flag themselves — see the users rules below).
     function isAdminUser() {
-      return signedIn() && (
-        (request.auth.token.email == 'simone.marras@gmail.com' &&
-         request.auth.token.email_verified == true) ||
-        (
-          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true
-        )
+      return isPrimaryAdmin() || (
+        signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) != true
       );
     }
 
@@ -75,8 +87,15 @@ service cloud.firestore {
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
           ownEmail(request.resource.data));
 
-      // Admin dashboard: list users, block/unblock, grant admin, delete.
-      allow read, write: if isAdminUser();
+      // Admin dashboard. Every admin can list users and block or unblock
+      // ordinary users. Only the site owner can appoint or remove admins,
+      // change anything else, or delete a logbook.
+      allow read: if isAdminUser();
+      allow update: if isAdminUser() &&
+        resource.data.get('isAdmin', false) != true &&
+        resource.data.get('email', '') != 'simone.marras@gmail.com' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blocked', 'blockedAt', 'blockedBy']);
+      allow write: if isPrimaryAdmin();
     }
 
     // Opt-in leaderboard: nickname and totals only. Email addresses must never
@@ -97,8 +116,7 @@ service cloud.firestore {
 
     match /publicStats/{userId} {
       allow read: if signedIn();
-      allow create, update: if (verified() && request.auth.uid == userId && validPublicStats(request.resource.data)) ||
-        (isAdminUser() && !('email' in request.resource.data));
+      allow create, update: if verified() && request.auth.uid == userId && validPublicStats(request.resource.data);
       allow delete: if signedIn() && (request.auth.uid == userId || isAdminUser());
     }
 
@@ -178,8 +196,11 @@ service cloud.firestore {
 
       // Messages can only be appended, one at a time, by their real sender.
       // Earlier messages cannot be edited or removed by either side.
+      // Sending stops as soon as the other person switches the finder off.
       allow update: if verified() &&
         request.auth.uid in resource.data.participants &&
+        acceptsChats(resource.data.participants[0] == request.auth.uid
+          ? resource.data.participants[1] : resource.data.participants[0]) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['messages']) &&
         request.resource.data.messages.size() == resource.data.messages.size() + 1 &&
         request.resource.data.messages.size() <= 1000 &&

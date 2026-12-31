@@ -132,5 +132,51 @@ await t('chat write by outsider denied', assertFails(updateDoc(doc(carolV,'chats
 await t('chat hijack participants denied', assertFails(updateDoc(doc(alice,'chats/alice_bob'), { participants:['alice','carol'] })));
 await t('chat delete denied', assertFails(deleteDoc(doc(alice,'chats/alice_bob'))));
 await t('chat list denied', assertFails(getDocs(collection(alice,'chats'))));
+
+// ── appointed admins have fewer powers than the site owner ──────────────────
+const ctx = (uid) => env.authenticatedContext(uid, { email:`${uid}@example.com`, email_verified:true }).firestore();
+const dave2 = ctx('dave2'), erin2 = ctx('erin2'), frank2 = ctx('frank2'), gina2 = ctx('gina2');
+await env.withSecurityRulesDisabled(async c => {
+  const d = c.firestore();
+  await setDoc(doc(d,'users/dave2'), { ...newUser, email:'dave2@example.com', isAdmin:true });
+  await setDoc(doc(d,'users/gina2'), { ...newUser, email:'gina2@example.com', isAdmin:true });
+  await setDoc(doc(d,'users/erin2'), { ...newUser, email:'erin2@example.com', flightMatchingOptIn:true });
+  await setDoc(doc(d,'users/frank2'), { ...newUser, email:'frank2@example.com', flightMatchingOptIn:true });
+  await setDoc(doc(d,'users/adminuid'), { ...newUser, email:'simone.marras@gmail.com', isAdmin:true });
+});
+await t('appointed admin lists users', assertSucceeds(getDocs(collection(dave2,'users'))));
+await t('appointed admin blocks an ordinary user', assertSucceeds(updateDoc(doc(dave2,'users/frank2'), { blocked:true, blockedAt:'now', blockedBy:'dave2' })));
+await t('appointed admin cannot appoint admins', assertFails(updateDoc(doc(dave2,'users/erin2'), { isAdmin:true })));
+await t('appointed admin cannot edit a logbook', assertFails(updateDoc(doc(dave2,'users/erin2'), { flights:[{id:'x'}] })));
+await t('appointed admin cannot change an email', assertFails(updateDoc(doc(dave2,'users/erin2'), { email:'x@example.com' })));
+await t('appointed admin cannot delete a logbook', assertFails(deleteDoc(doc(dave2,'users/erin2'))));
+await t('appointed admin cannot create a user document', assertFails(setDoc(doc(dave2,'users/newone'), newUser)));
+await t('appointed admin cannot block another admin', assertFails(updateDoc(doc(dave2,'users/gina2'), { blocked:true })));
+await t('appointed admin cannot block the owner', assertFails(updateDoc(doc(dave2,'users/adminuid'), { blocked:true })));
+await t('appointed admin cannot demote the owner', assertFails(updateDoc(doc(dave2,'users/adminuid'), { isAdmin:false })));
+await t('appointed admin cannot delete the owner', assertFails(deleteDoc(doc(dave2,'users/adminuid'))));
+await t('appointed admin cannot write someone\'s leaderboard entry', assertFails(setDoc(doc(dave2,'publicStats/erin2'), { displayName:'x', totalFlights:1 })));
+await t('owner blocks an admin', assertSucceeds(updateDoc(doc(admin,'users/gina2'), { blocked:true })));
+await t('blocked admin is no longer admin', assertFails(getDocs(collection(gina2,'users'))));
+await t('blocked admin cannot unblock themselves', assertFails(updateDoc(doc(gina2,'users/gina2'), { blocked:false })));
+await t('blocked admin cannot block others', assertFails(updateDoc(doc(gina2,'users/erin2'), { blocked:true })));
+await t('owner removes an admin', assertSucceeds(updateDoc(doc(admin,'users/gina2'), { isAdmin:false, blocked:false })));
+await t('owner deletes a logbook', assertSucceeds(deleteDoc(doc(admin,'users/gina2'))));
+
+// ── a blocked account is blocked in the database, not only on the website ───
+await t('blocked: no leaderboard entry', assertFails(setDoc(doc(frank2,'publicStats/frank2'), { displayName:'F', totalFlights:1 })));
+await t('blocked: cannot join the passenger finder', assertFails(setDoc(doc(frank2,'flightRegistry/XX1_2026-01-01/passengers/frank2'), { uid:'frank2', nickname:'F', addedAt:'now' })));
+await t('blocked: cannot open a chat', assertFails(setDoc(doc(frank2,'chats/erin2_frank2'), { participants:['erin2','frank2'], messages:[] })));
+await t('blocked: can still read the own document', assertSucceeds(getDoc(doc(frank2,'users/frank2'))));
+await t('appointed admin unblocks', assertSucceeds(updateDoc(doc(dave2,'users/frank2'), { blocked:false, blockedAt:null, blockedBy:null })));
+await t('unblocked: can open a chat again', assertSucceeds(setDoc(doc(frank2,'chats/erin2_frank2'), { participants:['erin2','frank2'], messages:[] })));
+
+// ── switching the passenger finder off stops incoming messages ──────────────
+await t('message while both opted in', assertSucceeds(updateDoc(doc(frank2,'chats/erin2_frank2'), { messages: arrayUnion(msg('frank2','hello')) })));
+await t('erin opts out', assertSucceeds(updateDoc(doc(erin2,'users/erin2'), { flightMatchingOptIn:false })));
+await t('no more messages to someone who opted out', assertFails(updateDoc(doc(frank2,'chats/erin2_frank2'), { messages: arrayUnion(msg('frank2','still there?')) })));
+await t('the chat stays readable', assertSucceeds(getDoc(doc(erin2,'chats/erin2_frank2'))));
+await t('erin can still answer (frank is opted in)', assertSucceeds(updateDoc(doc(erin2,'chats/erin2_frank2'), { messages: arrayUnion(msg('erin2','bye')) })));
+
 console.log(`rules: ${pass} passed, ${fail} failed`);
 await env.cleanup(); process.exit(fail?1:0);

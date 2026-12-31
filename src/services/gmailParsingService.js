@@ -365,6 +365,10 @@ const LABEL_ROUTE_RE = new RegExp(
 const CHAIN_CONNECTOR_RE = new RegExp(`^[^A-Za-z0-9]*(?:${ARROW}|-|–|—|to\\b|a\\b)[\\s\\S]{0,40}$`);
 
 // Find candidate routes. Returns [{ pos, end, origin, destination, strong }] in document order.
+// No real itinerary lists more routes than this; the cap bounds the work on a
+// crafted email that repeats "MAD-FCO" thousands of times.
+const MAX_ROUTES = 250;
+
 export const findRoutes = (text) => {
   const routes = [];
   // Overlap is only checked against routes found by an earlier, stronger pattern.
@@ -375,8 +379,9 @@ export const findRoutes = (text) => {
   const parens = [];
   for (const m of text.matchAll(PAREN_CODE_RE)) {
     if (isStrongCode(m[1])) parens.push({ code: m[1], pos: m.index, end: m.index + m[0].length });
+    if (parens.length >= MAX_ROUTES * 2) break;
   }
-  for (let i = 0; i < parens.length - 1;) {
+  for (let i = 0; i < parens.length - 1 && routes.length < MAX_ROUTES;) {
     const a = parens[i], b = parens[i + 1];
     if (a.code === b.code || b.pos - a.end > 300) { i += 1; continue; }
     routes.push({ pos: a.pos, end: b.end, origin: a.code, destination: b.code, strong: true });
@@ -397,7 +402,7 @@ export const findRoutes = (text) => {
   // 2. Bare codes joined by an arrow, dash, slash or "to": "JFK → LHR", "MAD-BCN"
   let m;
   BARE_ROUTE_RE.lastIndex = 0;
-  while ((m = BARE_ROUTE_RE.exec(text)) !== null) {
+  while (routes.length < MAX_ROUTES && (m = BARE_ROUTE_RE.exec(text)) !== null) {
     const [, pre, c1, connector, c2] = m;
     const pos = m.index + pre.length, end = m.index + m[0].length;
     BARE_ROUTE_RE.lastIndex = end - 4; // re-read the last code so chains work: JFK-LHR-FCO
@@ -411,7 +416,7 @@ export const findRoutes = (text) => {
 
   // 3. Labelled: "Departure: Madrid MAD 10:00 … Arrival: Rome FCO 12:30"
   LABEL_ROUTE_RE.lastIndex = 0;
-  while ((m = LABEL_ROUTE_RE.exec(text)) !== null) {
+  while (routes.length < MAX_ROUTES && (m = LABEL_ROUTE_RE.exec(text)) !== null) {
     const pos = m.index, end = m.index + m[0].length;
     if (m[1] === m[2] || overlaps(pos, end)) continue;
     if (isWeakCode(m[1]) && isWeakCode(m[2])) routes.push({ pos, end, origin: m[1], destination: m[2], strong: false });
@@ -570,10 +575,19 @@ const extractJsonLdFlights = (rawHtml, messageId) => {
     else if (typeIs(node, 'Flight')) addFlight(node, null);
   };
 
-  const re = /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script\s*>/gi;
-  let m;
-  while ((m = re.exec(rawHtml)) !== null) {
-    const raw = m[1].replace(/^\s*<!--|-->\s*$/g, '').replace(/^\s*\/\/<!\[CDATA\[|\/\/\]\]>\s*$/g, '').trim();
+  // Linear scan for <script type="application/ld+json"> … </script> blocks.
+  const lower = rawHtml.toLowerCase();
+  let at = 0;
+  for (let blocks = 0; blocks < 50; blocks++) {
+    const open = lower.indexOf('<script', at);
+    if (open < 0) break;
+    const openEnd = lower.indexOf('>', open);
+    if (openEnd < 0) break;
+    const close = lower.indexOf('</script', openEnd);
+    if (close < 0) break;
+    at = close + 8;
+    if (!/type\s*=\s*["']?application\/ld\+json/.test(lower.slice(open, openEnd))) { blocks -= 1; continue; }
+    const raw = rawHtml.slice(openEnd + 1, close).replace(/^\s*<!--|-->\s*$/g, '').replace(/^\s*\/\/<!\[CDATA\[|\/\/\]\]>\s*$/g, '').trim();
     for (const candidate of [raw, decodeHtmlEntities(raw)]) {
       try { visit(JSON.parse(candidate), 0); break; } catch (e) { /* malformed JSON-LD */ }
     }

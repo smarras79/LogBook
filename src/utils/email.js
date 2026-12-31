@@ -51,15 +51,82 @@ export const decodeHtmlEntities = (text) =>
     .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (m, name) =>
       Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : m);
 
+// Largest email body that is parsed. Booking emails are far smaller; the cap
+// (and the linear-time scanners below) keep a deliberately crafted email from
+// freezing the page.
+export const MAX_BODY_CHARS = 600000;
+
+// Removes comments and <style>/<script>/<head>/<title> blocks in one pass.
+// Plain index searches only: a regular expression with a lazy wildcard needs
+// quadratic time on input such as thousands of unclosed "<script" tags, and
+// calling a regular expression once per tag on a very large string is slow too.
+const BLOCK_TAGS = ['style', 'script', 'head', 'title'];
+const isWordChar = (ch) => (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch === '_';
+
+export const stripHtmlBlocks = (html) => {
+  const lower = html.toLowerCase();
+  const noCloser = {};
+  const pieces = [];
+  let kept = 0;   // start of the text not yet copied to the output
+  let i = 0;
+  for (;;) {
+    const lt = lower.indexOf('<', i);
+    if (lt < 0) break;
+    let closer = '';
+    let openLength = 0;
+    if (lower.startsWith('!--', lt + 1)) {
+      closer = '-->';
+      openLength = 4;
+    } else {
+      for (const tag of BLOCK_TAGS) {
+        if (lower.startsWith(tag, lt + 1) && !isWordChar(lower.charAt(lt + 1 + tag.length))) {
+          closer = `</${tag}`;
+          openLength = 1 + tag.length;
+          break;
+        }
+      }
+    }
+    if (!closer) { i = lt + 1; continue; }
+    const j = noCloser[closer] ? -1 : lower.indexOf(closer, lt + openLength);
+    if (j < 0) {
+      // never closed: keep the text, the tag itself is removed by stripTags
+      noCloser[closer] = true;
+      i = lt + openLength;
+      continue;
+    }
+    pieces.push(html.slice(kept, lt), ' ');
+    if (closer === '-->') {
+      i = j + 3;
+    } else {
+      const k = lower.indexOf('>', j);
+      i = k < 0 ? html.length : k + 1;
+    }
+    kept = i;
+  }
+  pieces.push(html.slice(kept));
+  return pieces.join('');
+};
+
+// Replaces every <tag …> by a space, in one pass.
+export const stripTags = (html) => {
+  const pieces = [];
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) break;
+    const gt = html.indexOf('>', lt + 1);
+    if (gt < 0) break; // no further complete tag
+    pieces.push(html.slice(i, lt), gt === lt + 1 ? '<>' : ' ');
+    i = gt + 1;
+  }
+  pieces.push(html.slice(i));
+  return pieces.join('');
+};
+
 // Convert an HTML email body to plain text, keeping cells/rows/blocks apart so
 // that "JFK" and "LAX" in neighbouring table cells do not fuse into one word.
 export const htmlToText = (html) =>
-  decodeHtmlEntities(
-    (html || '')
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<(style|script|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
-      .replace(/<[^>]+>/g, ' ')
-  )
+  decodeHtmlEntities(stripTags(stripHtmlBlocks((html || '').slice(0, MAX_BODY_CHARS))))
     // zero-width and bidi control characters used as preheader padding
     .replace(/[\u200b-\u200f\u2060\ufeff\u00ad]|\u034f/g, '')
     .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
@@ -95,7 +162,7 @@ const collectBodies = (payload) => {
 };
 
 // Extract raw HTML from email payload (needed for JSON-LD parsing)
-export const extractRawHtml = (payload) => collectBodies(payload).html.join('\n');
+export const extractRawHtml = (payload) => collectBodies(payload).html.join('\n').slice(0, MAX_BODY_CHARS);
 
 // Returns the text of the HTML alternative and of the plain-text alternative
 // separately. They describe the same content, so callers should parse one or
@@ -104,7 +171,7 @@ export const extractEmailTexts = (payload) => {
   const { html, plain } = collectBodies(payload);
   return {
     htmlText: htmlToText(html.join('\n')),
-    plainText: plain.join('\n')
+    plainText: plain.join('\n').slice(0, MAX_BODY_CHARS)
       .replace(/[\u200b-\u200f\u2060\ufeff\u00ad]|\u034f/g, '')
       .replace(/[\u00a0\u2000-\u200a\u202f\u3000]/g, ' ')
       .replace(/\s+/g, ' ')

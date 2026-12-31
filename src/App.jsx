@@ -198,7 +198,6 @@ const FlightTracker = () => {
   const commitFlights = (next) => {
     flightsRef.current = next;
     setFlights(next);
-    try { localStorage.setItem('flights-data', JSON.stringify(next)); } catch (e) { /* storage full or blocked */ }
   };
 
   // Write the latest flights to Firestore. If more changes arrive while a write
@@ -261,7 +260,7 @@ const FlightTracker = () => {
             setFavoritePassengers(data.favoritePassengers || []);
 
             // Auto-grant admin to primary admin if not already set
-            const shouldBeAdmin = data.isAdmin === true || firebaseUser.email === INITIAL_ADMIN_EMAIL;
+            const shouldBeAdmin = data.isAdmin === true || (firebaseUser.email === INITIAL_ADMIN_EMAIL && firebaseUser.emailVerified);
             setIsAdmin(shouldBeAdmin);
             const updates = {};
             if (shouldBeAdmin && !data.isAdmin) updates.isAdmin = true;
@@ -273,7 +272,7 @@ const FlightTracker = () => {
             }
           } else {
             // Create user document — auto-seed admin for the primary admin email
-            const isInitialAdmin = firebaseUser.email === INITIAL_ADMIN_EMAIL;
+            const isInitialAdmin = firebaseUser.email === INITIAL_ADMIN_EMAIL && firebaseUser.emailVerified;
             await setDoc(userDocRef, {
               flights: [],
               email: firebaseUser.email || '',
@@ -351,7 +350,7 @@ const FlightTracker = () => {
         const publicStatsRef = doc(db, 'publicStats', authUser.uid);
         try {
           await setDoc(publicStatsRef, {
-            displayName: String(nickname || authUser.displayName || 'Anonymous Flyer').slice(0, 60),
+            displayName: String(nickname || 'Anonymous Flyer').slice(0, 60),
             ...stats,
             updatedAt: new Date().toISOString()
           });
@@ -381,7 +380,7 @@ const FlightTracker = () => {
         // Add stats to public collection
         const stats = calculateUserStats(flights);
         await setDoc(publicStatsRef, {
-          displayName: String(nickname || authUser.displayName || 'Anonymous Flyer').slice(0, 60),
+          displayName: String(nickname || 'Anonymous Flyer').slice(0, 60),
           ...stats,
           updatedAt: new Date().toISOString()
         });
@@ -528,7 +527,7 @@ const FlightTracker = () => {
     if (!authUser || !key || !emailVerified) return;
     await setDoc(registryEntryRef(key), {
       uid: authUser.uid,
-      nickname: String(nickname || authUser.displayName || 'Anonymous').slice(0, 60),
+      nickname: String(nickname || 'Anonymous').slice(0, 60),
       addedAt: new Date().toISOString()
     });
   };
@@ -757,7 +756,7 @@ const FlightTracker = () => {
     const chatDocRef = doc(db, 'chats', chatId);
     const newMsg = {
       from: authUser.uid,
-      nickname: String(nickname || authUser.displayName || 'Anonymous').slice(0, 60),
+      nickname: String(nickname || 'Anonymous').slice(0, 60),
       text,
       ts: new Date().toISOString()
     };
@@ -889,7 +888,7 @@ const FlightTracker = () => {
         const publicStatsRef = doc(db, 'publicStats', authUser.uid);
         const stats = calculateUserStats(flights);
         await setDoc(publicStatsRef, {
-          displayName: String(trimmedNickname || authUser.displayName || 'Anonymous Flyer').slice(0, 60),
+          displayName: String(trimmedNickname || 'Anonymous Flyer').slice(0, 60),
           ...stats,
           updatedAt: new Date().toISOString()
         });

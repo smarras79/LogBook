@@ -102,6 +102,8 @@ const ConfirmDialog = ({ message, onConfirm, onCancel }) => (
 // ─── Main AdminDashboard ─────────────────────────────────────────────────────
 
 const AdminDashboard = ({ authUser, onClose }) => {
+  // the site owner; other admins can block, unblock and delete ordinary users
+  const isOwner = authUser?.email === ADMIN_EMAIL && authUser?.emailVerified === true;
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -133,11 +135,22 @@ const AdminDashboard = ({ authUser, onClose }) => {
         if (d.data().email) emailByUid[d.id] = d.data().email;
       });
       const list = usersSnap.docs.map(d => ({ uid: d.id, ...d.data() }));
-      const enriched = list.map(u => ({
-        ...u,
-        email: u.email || emailByUid[u.uid] || '',
-        _stats: calculateUserStats(u.flights || [])
-      }));
+      // Each user controls their own document, so nothing in it is trusted:
+      // one malformed logbook must not stop the list from loading.
+      const enriched = list.map(u => {
+        const flights = (Array.isArray(u.flights) ? u.flights : []).filter(f => f && typeof f === 'object')
+          .map(f => (Array.isArray(f.legs) ? { ...f, legs: f.legs.filter(l => l && typeof l === 'object') } : { ...f, legs: undefined }));
+        let stats;
+        try { stats = calculateUserStats(flights); } catch (e) { stats = calculateUserStats([]); }
+        return {
+          ...u,
+          flights,
+          email: String(u.email || emailByUid[u.uid] || ''),
+          nickname: typeof u.nickname === 'string' ? u.nickname : '',
+          createdAt: typeof u.createdAt === 'string' ? u.createdAt : '',
+          _stats: stats,
+        };
+      });
       setUsers(enriched);
     } catch (err) {
       console.error('Admin: failed to fetch users', err);
@@ -611,8 +624,8 @@ firebase deploy --only firestore`}
                                   </button>
                                 )}
 
-                                {/* Admin toggle — protect primary admin */}
-                                {!isSelf && u.email !== ADMIN_EMAIL && (
+                                {/* Admin toggle — only the site owner appoints admins */}
+                                {isOwner && !isSelf && u.email !== ADMIN_EMAIL && (
                                   <button
                                     disabled={isActing}
                                     onClick={() => handleToggleAdmin(u.uid, u.email, !!u.isAdmin)}
@@ -632,8 +645,8 @@ firebase deploy --only firestore`}
                                   </button>
                                 )}
 
-                                {/* Delete — protect self and primary admin */}
-                                {!isSelf && u.email !== ADMIN_EMAIL && (
+                                {/* Delete — protect self and primary admin; admins are removed by the owner */}
+                                {!isSelf && u.email !== ADMIN_EMAIL && (isOwner || !u.isAdmin) && (
                                   <button
                                     disabled={isActing}
                                     onClick={() => handleDelete(u.uid, u.email)}
@@ -738,7 +751,7 @@ firebase deploy --only firestore`}
 
       {/* Toast */}
       {toast && (
-        <div style={{
+        <div role="status" data-admin-toast={toast.type} style={{
           position: 'fixed', bottom: '24px', right: '24px',
           background: toast.type === 'error' ? '#ef4444' : '#10b981',
           color: '#fff', padding: '12px 20px', borderRadius: '10px',

@@ -436,7 +436,13 @@ npx firebase emulators:exec --only firestore --project demo-logbook "node script
 
 Full browser run with a fake mailbox against the emulators: see the header of `scripts/e2e.js`.
 
-After changing `firestore.rules`, publish them with `npx firebase deploy --only firestore:rules`.
+After changing `firestore.rules` or `firestore.indexes.json`, publish them with `npx firebase deploy --only firestore`.
+
+Who can do what, enforced by the rules and the Cloud Function (not by the website):
+
+- **Site owner** (the designated address, confirmed by Google): everything in the admin dashboard, including appointing and removing admins.
+- **Appointed admins**: list users, block and unblock ordinary users, delete ordinary users. They cannot appoint admins, touch other admins or the owner, or edit anyone's logbook.
+- **Blocked accounts**: can read their own logbook only; they cannot write anything, and a blocked admin loses admin powers.
 
 ---
 

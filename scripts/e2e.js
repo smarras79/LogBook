@@ -2,7 +2,7 @@
 // fake Google sign-in and a fake Gmail mailbox (no real account is touched).
 //
 //   VITE_USE_EMULATORS=1 npx vite build --outDir /tmp/logbook-e2e/LogBook
-//   npx firebase emulators:exec --only auth,firestore --project flightlog-82a3c \
+//   npx firebase emulators:exec --only auth,firestore,functions --project flightlog-82a3c \
 //       "node scripts/e2e.js /tmp/logbook-e2e"
 //
 // It verifies that: only flight-looking emails are ever opened, the airline's
@@ -175,6 +175,53 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await linkPage.locator('[data-app-dialog]').waitFor({ timeout: 10000 }).catch(() => {});
     check('a used or invalid link is explained', /expired or was already used/.test(await linkPage.locator('[data-app-dialog]').innerText().catch(() => '')));
     await linkPage.context().close();
+  }
+
+  // ── Admin dashboard: Delete removes the sign-in account too, and says so ──
+  {
+    const IDT = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
+    const OWNER = { Authorization: 'Bearer owner', 'content-type': 'application/json' };
+    const post = async (url, body, headers = { 'content-type': 'application/json' }) => (await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })).json();
+    const newAccount = async (email) => {
+      const a = await post(`${IDT}/accounts:signUp?key=fake`, { email, password: 'correct-horse-9', returnSecureToken: true });
+      await post(`${IDT}/projects/flightlog-82a3c/accounts:update`, { localId: a.localId, emailVerified: true }, OWNER);
+      return a.localId;
+    };
+    const accountExists = async (uid) => ((await post(`${IDT}/projects/flightlog-82a3c/accounts:lookup`, { localId: [uid] }, OWNER)).users || []).length === 1;
+    const DOCS2 = 'http://127.0.0.1:8085/v1/projects/flightlog-82a3c/databases/(default)/documents';
+    const docExists = async (p) => (await fetch(`${DOCS2}/${p}`, { headers: OWNER })).status === 200;
+    const victimEmail = `leaving${Date.now()}@example.com`;
+    await newAccount('simone.marras@gmail.com');
+    const victim = await newAccount(victimEmail);
+    await fetch(`${DOCS2}/users?documentId=${victim}`, { method: 'POST', headers: OWNER, body: JSON.stringify({ fields: {
+      email: { stringValue: victimEmail }, nickname: { stringValue: 'Leaving' }, isAdmin: { booleanValue: false }, blocked: { booleanValue: false },
+      // a deliberately malformed logbook: it must not break the admin's list
+      flights: { arrayValue: { values: [{ nullValue: null }, { mapValue: { fields: { id: { stringValue: '1' }, legs: { arrayValue: { values: [{ nullValue: null }] } } } } }] } } } }) });
+
+    const adminPage = await (await browser.newContext()).newPage();
+    await adminPage.route('**/*', (route) => (['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));
+    await adminPage.goto('http://localhost:4173/LogBook/');
+    await adminPage.locator('button', { hasText: 'Continue without account' }).click();
+    await adminPage.getByRole('button', { name: 'Log In', exact: true }).click();
+    await adminPage.fill('input[type="email"]', 'simone.marras@gmail.com');
+    await adminPage.fill('input[placeholder="Password"]', 'correct-horse-9');
+    await adminPage.locator('button[type="submit"]').click();
+    await adminPage.locator('button[title="Admin Dashboard"]').waitFor({ timeout: 15000 }).catch(() => {});
+    check('the site owner sees the admin button', (await adminPage.locator('button[title="Admin Dashboard"]').count()) === 1);
+    await adminPage.locator('button[title="Admin Dashboard"]').click();
+    await adminPage.fill('input[placeholder^="Search by email"]', victimEmail);
+    await adminPage.locator('button[title="Delete user"]').first().waitFor({ timeout: 10000 }).catch(() => {});
+    check('the user list loads even with a malformed logbook in it', (await adminPage.locator('button[title="Delete user"]').count()) === 1, (await adminPage.innerText('body')).replace(/\s+/g, ' ').slice(0, 300));
+    await adminPage.locator('button[title="Delete user"]').click();
+    await adminPage.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await adminPage.locator('[data-admin-toast]').waitFor({ timeout: 20000 }).catch(() => {});
+    const adminToast = await adminPage.locator('[data-admin-toast]').innerText().catch(() => '');
+    await adminPage.screenshot({ path: path.join(shots, 'e2e-admin-delete.png') });
+    check('Delete reports that the sign-in account was removed', /including the sign-in account/.test(adminToast), adminToast);
+    check('…the sign-in account is really gone', !(await accountExists(victim)));
+    check('…and so is the logbook', !(await docExists(`users/${victim}`)));
+    check('…and the user disappears from the list', (await adminPage.locator('button[title="Delete user"]').count()) === 0);
+    await adminPage.context().close();
   }
 
   const framePage = await browser.newPage();

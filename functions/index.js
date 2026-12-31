@@ -20,14 +20,18 @@ const registryKey = (flight) =>
     ? `${flight.flightNumber}_${flight.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
     : '');
 
-// Mirrors isAdminUser() in firestore.rules: the designated admin with a
-// Google-verified address, or a user an admin flagged as admin.
+// Mirrors firestore.rules: the site owner is the designated address confirmed
+// by Google; other admins are users the owner flagged, unless they are blocked.
+const isPrimary = (auth) => {
+  const token = (auth && auth.token) || {};
+  return token.email === PRIMARY_ADMIN_EMAIL && token.email_verified === true;
+};
+
 const callerIsAdmin = async (db, auth) => {
   if (!auth || !auth.uid) return false;
-  const token = auth.token || {};
-  if (token.email === PRIMARY_ADMIN_EMAIL && token.email_verified === true) return true;
+  if (isPrimary(auth)) return true;
   const snap = await db.doc(`users/${auth.uid}`).get();
-  return snap.exists && snap.data().isAdmin === true;
+  return snap.exists && snap.data().isAdmin === true && snap.data().blocked !== true;
 };
 
 const deleteInBatches = async (db, refs) => {
@@ -62,22 +66,38 @@ exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2 }, a
 
   const userRef = db.doc(`users/${uid}`);
   const userSnap = await userRef.get();
-  const flights = userSnap.exists && Array.isArray(userSnap.data().flights) ? userSnap.data().flights : [];
+  const userData = userSnap.exists ? userSnap.data() : {};
+  // Only the site owner can remove another admin.
+  if (userData.isAdmin === true && !isPrimary(request.auth)) {
+    throw new HttpsError('permission-denied', 'Only the site owner can delete an admin.');
+  }
+
+  // The sign-in account goes first, and its sessions are ended, so that a tab
+  // the person still has open cannot write the data back while it is removed.
+  let accountDeleted = false;
+  if (authUser) {
+    await getAuth().revokeRefreshTokens(uid);
+    await getAuth().deleteUser(uid);
+    accountDeleted = true;
+  }
 
   // Passenger-finder entries: one per flight, stored under the user's own id.
-  const keys = [...new Set(flights.map(registryKey).filter(Boolean))];
-  const registryRefs = keys.map(key => db.doc(`flightRegistry/${key}/passengers/${uid}`));
+  // Preferably found by a query (which also catches entries of flights since
+  // removed from the logbook); if its index is not deployed, from the logbook.
+  let registryRefs;
+  try {
+    const found = await db.collectionGroup('passengers').where('uid', '==', uid).get();
+    registryRefs = found.docs.map(d => d.ref).filter(ref => ref.id === uid && ref.path.startsWith('flightRegistry/'));
+  } catch {
+    const flights = Array.isArray(userData.flights) ? userData.flights : [];
+    const keys = [...new Set(flights.map(registryKey).filter(Boolean))];
+    registryRefs = keys.map(key => db.doc(`flightRegistry/${key}/passengers/${uid}`));
+  }
 
   // Private chats this user took part in (their messages go with them).
   const chats = await db.collection('chats').where('participants', 'array-contains', uid).get();
 
   await deleteInBatches(db, [...registryRefs, ...chats.docs.map(d => d.ref), db.doc(`publicStats/${uid}`), userRef]);
-
-  let accountDeleted = false;
-  if (authUser) {
-    await getAuth().deleteUser(uid);
-    accountDeleted = true;
-  }
 
   return {
     accountDeleted,
