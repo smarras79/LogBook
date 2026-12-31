@@ -666,7 +666,7 @@ const FlightListSection = ({
                         color="#e57373"
                         style={{ cursor: 'pointer' }}
                         title="Delete this flight"
-                        onClick={() => handleDeleteFlight(f.id)}
+                        role="button" aria-label="Delete flight" onClick={() => handleDeleteFlight(f.id)}
                       />
                     </div>
                   </div>
@@ -1111,7 +1111,7 @@ const FlightListSection = ({
                               <div style={{ display: 'flex', gap: '8px' }}>
                                 <FileText size={14} style={{ cursor: 'pointer', color: f.notes ? '#6366f1' : '#bbb' }} title={f.notes ? 'View/edit notes' : 'Add notes'} onClick={() => openNotes(f)} />
                                 <Edit2 size={14} style={{ cursor: 'pointer', color: '#888' }} onClick={() => handleEditFlight(f)} />
-                                <Trash2 size={14} style={{ cursor: 'pointer', color: '#ef4444' }} onClick={() => handleDeleteFlight(f.id)} />
+                                <Trash2 size={14} style={{ cursor: 'pointer', color: '#ef4444' }} role="button" aria-label="Delete flight" onClick={() => handleDeleteFlight(f.id)} />
                               </div>
                             </div>
                           </div>
@@ -1299,7 +1299,7 @@ const FlightListSection = ({
                               <div style={{ display: 'flex', gap: '8px' }}>
                                 <FileText size={14} style={{ cursor: 'pointer', color: f.notes ? '#6366f1' : '#bbb' }} title={f.notes ? 'View/edit notes' : 'Add notes'} onClick={() => openNotes(f)} />
                                 <Edit2 size={14} style={{ cursor: 'pointer', color: '#888' }} onClick={() => handleEditFlight(f)} />
-                                <Trash2 size={14} style={{ cursor: 'pointer', color: '#ef4444' }} onClick={() => handleDeleteFlight(f.id)} />
+                                <Trash2 size={14} style={{ cursor: 'pointer', color: '#ef4444' }} role="button" aria-label="Delete flight" onClick={() => handleDeleteFlight(f.id)} />
                               </div>
                             </div>
                           </div>

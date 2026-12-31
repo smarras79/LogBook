@@ -59,29 +59,37 @@ const StatBox = ({ label, value, color }) => (
   </div>
 );
 
+// Same look as the site-wide dialogs in AppDialog.jsx
 const ConfirmDialog = ({ message, onConfirm, onCancel }) => (
   <div style={{
-    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
+    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', padding: '20px',
     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000
   }}>
-    <div style={{
-      background: '#fff', borderRadius: '14px', padding: '28px 32px',
-      maxWidth: '400px', width: '90%', boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+    <div role="alertdialog" aria-modal="true" style={{
+      background: '#fff', borderRadius: '20px', padding: '28px', boxSizing: 'border-box',
+      maxWidth: '420px', width: '100%', boxShadow: '0 20px 60px rgba(0,0,0,0.25)'
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-        <AlertTriangle size={24} color="#ef4444" />
-        <span style={{ fontWeight: '700', fontSize: '16px' }}>Confirm Action</span>
+      <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
+        <div style={{
+          flexShrink: 0, width: '44px', height: '44px', borderRadius: '50%', background: '#fef2f2',
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
+        }}>
+          <AlertTriangle size={22} color="#dc2626" />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h2 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#111' }}>Are you sure?</h2>
+          <p style={{ margin: 0, color: '#555', fontSize: '14px', lineHeight: 1.5 }}>{message}</p>
+        </div>
       </div>
-      <p style={{ color: '#475569', fontSize: '14px', marginBottom: '24px' }}>{message}</p>
-      <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+      <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '24px' }}>
         <button onClick={onCancel} style={{
-          padding: '8px 18px', borderRadius: '8px', border: '1px solid #d1d5db',
-          background: '#fff', cursor: 'pointer', fontSize: '13px'
+          padding: '11px 22px', borderRadius: '10px', border: '1px solid #ddd', minWidth: '96px',
+          background: '#fff', color: '#333', cursor: 'pointer', fontSize: '14px', fontWeight: 600
         }}>Cancel</button>
         <button onClick={onConfirm} style={{
-          padding: '8px 18px', borderRadius: '8px', border: 'none',
-          background: '#ef4444', color: '#fff', cursor: 'pointer',
-          fontSize: '13px', fontWeight: '600'
+          padding: '11px 22px', borderRadius: '10px', border: 'none', minWidth: '96px',
+          background: '#dc2626', color: '#fff', cursor: 'pointer',
+          fontSize: '14px', fontWeight: 600
         }}>Confirm</button>
       </div>
     </div>

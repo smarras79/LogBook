@@ -55,7 +55,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: Number(process.env.E2E_SCALE) || 1 });
   const errors = [], dialogs = [], opened = { metadata: [], full: [] }, external = [];
   page.on('pageerror', e => errors.push(e.message));
   // (requests this test blocks itself, such as the map script, show up as ERR_FAILED)
@@ -124,7 +124,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await page.waitForTimeout(2500);
   }
   await step('added'); await shot('4-added');
-  check('no "Could not verify airports" alert', !dialogs.some(d => /verify airports/i.test(d)), dialogs.join(' | '));
+  check('no airport warning while adding the found flights', (await page.locator('[data-app-dialog]').count()) === 0 && dialogs.length === 0, dialogs.join(' | '));
   const close = page.locator('button[aria-label="Close"]').first();
   if (await close.count()) await close.click();
   await page.waitForTimeout(2500);
@@ -160,6 +160,37 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await page.waitForTimeout(4000);
   await step('manual'); await shot('7-manual-added');
   check('a flight entered with ICAO codes is saved as VCE → MUC', /VCE/.test(await page.innerText('body')) && /MUC/.test(await page.innerText('body')), dialogs.join(' | '));
+
+  // ── site-styled dialogs instead of browser pop-ups ─────────────────────────
+  const dialog = page.locator('[data-app-dialog]');
+  await page.locator('button', { hasText: 'Manual Add' }).click();
+  await page.fill('input[placeholder^="From"]', 'QQQ');
+  await page.fill('input[placeholder^="To"]', 'FRA');
+  await page.locator('input[type="date"]').first().fill('2026-11-03');
+  await page.locator('form button[type="submit"]').click();
+  await dialog.waitFor({ timeout: 8000 }).catch(() => {});
+  await shot('8-styled-warning');
+  check('an unknown airport shows the site-styled warning', (await dialog.count()) === 1 && /Airport not found/.test(await dialog.innerText()));
+  await dialog.locator('button', { hasText: 'OK' }).click();
+  check('the warning closes with OK', (await dialog.count()) === 0);
+  await page.keyboard.press('Escape');
+  const closeForm = page.locator('form').locator('xpath=ancestor::div[1]').locator('svg').first();
+  if (await page.locator('form button[type="submit"]').count()) await closeForm.click().catch(() => {});
+
+  const countFlights = async () => Number(((await page.innerText('body')).match(/(\d+)\s*TOTAL FLIGHTS/) || [])[1]);
+  const before = await countFlights();
+  await page.locator('[aria-label="Delete flight"]').first().click();
+  await dialog.waitFor({ timeout: 5000 }).catch(() => {});
+  await shot('9-styled-delete');
+  check('deleting asks in a site-styled dialog', (await dialog.count()) === 1 && /Delete this flight\?/.test(await dialog.innerText()));
+  await dialog.locator('button', { hasText: 'Cancel' }).click();
+  await page.waitForTimeout(500);
+  check('Cancel keeps the flight', (await countFlights()) === before, `${before} flights`);
+  await page.locator('[aria-label="Delete flight"]').first().click();
+  await dialog.locator('button', { hasText: 'Delete flight' }).click();
+  await page.waitForTimeout(1500);
+  check('confirming deletes the flight', (await countFlights()) === before - 1, `${before} → ${await countFlights()}`);
+  check('no browser alert/confirm boxes were used', dialogs.length === 0, dialogs.join(' | '));
 
   check('no JavaScript errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   console.log('other hosts the page tried to reach (all blocked in this test):', [...new Set(external)].join(', ') || 'none');

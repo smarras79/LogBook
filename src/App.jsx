@@ -31,6 +31,8 @@ import { LANDMARK_DETECTION_VERSION, generateId, ensureUniqueIds, stripImportLef
 import { detectLandmarksHybrid } from './services/landmarkService';
 import { scanGmailForFlights, toSavableFlight, GmailScanError } from './services/gmailImportService';
 import GmailDateRangeModal from './components/GmailDateRangeModal';
+import { showAlert, showConfirm } from './components/AppDialog';
+import { formatDate } from './utils/formatters';
 import useFlightStats from './hooks/useFlightStats';
 import LandingPage from './components/LandingPage';
 import LeaderboardModal from './components/LeaderboardModal';
@@ -376,7 +378,7 @@ const FlightTracker = () => {
       setContestOptIn(newValue);
     } catch (error) {
       console.error('Error updating contest opt-in:', error);
-      alert('Failed to update contest preference. Please check your connection and try again.');
+      showAlert('Failed to update contest preference. Please check your connection and try again.', { tone: 'error', title: 'Could not save' });
       // Don't change local state on error
     } finally {
       setContestLoading(false);
@@ -445,7 +447,7 @@ const FlightTracker = () => {
       // When opting in, the effect below refreshes the matches.
     } catch (error) {
       console.error('Error updating flight matching preference:', error);
-      alert('Failed to update flight matching preference. Please try again.');
+      showAlert('Failed to update flight matching preference. Please try again.', { tone: 'error', title: 'Could not save' });
     }
   };
 
@@ -701,7 +703,7 @@ const FlightTracker = () => {
     } catch (error) {
       console.error('Error fetching leaderboard:', error);
       // Show the error to user for debugging
-      alert('Error loading leaderboard: ' + error.message);
+      showAlert('Error loading leaderboard: ' + error.message, { tone: 'error', title: 'Leaderboard unavailable' });
     } finally {
       setLoadingLeaderboard(false);
     }
@@ -762,7 +764,7 @@ const FlightTracker = () => {
       }
     } catch (error) {
       console.error('Error saving nickname:', error);
-      alert('Failed to save nickname. Please try again.');
+      showAlert('Failed to save nickname. Please try again.', { tone: 'error', title: 'Could not save' });
     }
   };
 
@@ -1012,10 +1014,10 @@ const FlightTracker = () => {
 
       commitFlights(updatedFlights);
 
-      alert(`Successfully updated ${flightsToUpdate.length} flight${flightsToUpdate.length > 1 ? 's' : ''} with new data!`);
+      showAlert(`Updated ${flightsToUpdate.length} flight${flightsToUpdate.length > 1 ? 's' : ''} with new data.`, { tone: 'success', title: 'Flights updated' });
     } catch (error) {
       console.error('Error reprocessing database:', error);
-      alert('Error updating flights. Please try again.');
+      showAlert('Error updating flights. Please try again.', { tone: 'error', title: 'Update failed' });
     } finally {
       setIsReprocessing(false);
       setReprocessProgress({ current: 0, total: 0 });
@@ -1046,7 +1048,7 @@ const FlightTracker = () => {
       return;
     }
     if (!(window.google && window.google.accounts && window.google.accounts.oauth2)) {
-      alert('Google sign-in is still loading (or is blocked by an ad/tracker blocker). Please wait a moment and try again.');
+      showAlert('Google sign-in is still loading (or is blocked by an ad/tracker blocker). Please wait a moment and try again.', { tone: 'info', title: 'Google sign-in not ready' });
       return;
     }
     setShowGmailRange(true);
@@ -1074,7 +1076,7 @@ const FlightTracker = () => {
     } catch (err) {
       if (!(err instanceof GmailScanError && err.code === 'aborted')) {
         console.error('Gmail import failed:', err && err.code ? err.code : 'error');
-        alert(err instanceof GmailScanError ? err.message : 'An error occurred while scanning your email. Please try again.');
+        showAlert(err instanceof GmailScanError ? err.message : 'An error occurred while scanning your email. Please try again.', { tone: 'error', title: 'Gmail scan stopped' });
       }
     } finally {
       // Hand the token back so it cannot be reused after the scan.
@@ -1099,12 +1101,12 @@ const FlightTracker = () => {
           }
           if (!resp || resp.error || !resp.access_token) {
             finishGmailImport();
-            if (resp && resp.error !== 'access_denied') alert('Google sign-in failed. Please try again.');
+            if (resp && resp.error !== 'access_denied') showAlert('Google sign-in failed. Please try again.', { tone: 'error', title: 'Google sign-in failed' });
             return;
           }
           if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPES)) {
             finishGmailImport();
-            alert('To find your flights, please tick the Gmail permission when Google asks. LogBook only reads flight emails, in your browser.');
+            showAlert('To find your flights, please tick the Gmail permission when Google asks. LogBook only reads flight emails, in your browser.', { tone: 'info', title: 'Gmail permission needed' });
             return;
           }
           runGmailScan(resp.access_token, dateRange);
@@ -1112,7 +1114,7 @@ const FlightTracker = () => {
         error_callback: (error) => {
           finishGmailImport();
           if (error && error.type === 'popup_failed_to_open') {
-            alert('The Google sign-in window was blocked. Please allow pop-ups for this site and try again.');
+            showAlert('The Google sign-in window was blocked. Please allow pop-ups for this site and try again.', { tone: 'warning', title: 'Pop-up blocked' });
           }
         },
       });
@@ -1125,7 +1127,7 @@ const FlightTracker = () => {
     } catch (err) {
       console.error('Error requesting Gmail access');
       finishGmailImport();
-      alert('Could not open Google sign-in. Please check that pop-ups are allowed and try again.');
+      showAlert('Could not open Google sign-in. Please check that pop-ups are allowed and try again.', { tone: 'warning', title: 'Pop-up blocked' });
     }
   };
 
@@ -1185,10 +1187,10 @@ const FlightTracker = () => {
         return next;
       }));
 
-      alert(`Refreshed landmarks for ${refreshed.size} flight${refreshed.size === 1 ? '' : 's'}.`);
+      showAlert(`Refreshed landmarks for ${refreshed.size} flight${refreshed.size === 1 ? '' : 's'}.`, { tone: 'success', title: 'Landmarks refreshed' });
     } catch (error) {
       console.error('Error refreshing landmarks:', error);
-      alert('Error refreshing landmarks. Please try again.');
+      showAlert('Error refreshing landmarks. Please try again.', { tone: 'error', title: 'Refresh failed' });
     } finally {
       setIsReprocessing(false);
       setReprocessProgress({ current: 0, total: 0 });
@@ -1226,7 +1228,7 @@ const FlightTracker = () => {
         return returnOk;
       } catch (e) {
         console.error('Error adding round trip:', e.message);
-        alert('Error adding round trip. Please try again.');
+        showAlert('Error adding round trip. Please try again.', { tone: 'error', title: 'Could not add flight' });
         return false;
       } finally {
         setIsVerifying(false);
@@ -1252,11 +1254,11 @@ const FlightTracker = () => {
         const valid = (a) => a && Number.isFinite(a.lat) && Number.isFinite(a.lon);
         if (!valid(from) || !valid(to)) {
             const missing = [!valid(from) && flightData.origin, !valid(to) && flightData.destination].filter(Boolean).join(' and ');
-            alert(`Could not find airport ${missing}. Please enter a 3-letter IATA code (e.g. VCE) or 4-letter ICAO code (e.g. LIPZ).`);
+            showAlert(`Could not find airport ${missing}. Please enter a 3-letter IATA code (e.g. VCE) or 4-letter ICAO code (e.g. LIPZ).`, { tone: 'warning', title: 'Airport not found' });
             return false;
         }
         if (from.code === to.code) {
-            alert('Origin and destination are the same airport.');
+            showAlert('Origin and destination are the same airport.', { tone: 'warning', title: 'Check the route' });
             return false;
         }
 
@@ -1273,7 +1275,7 @@ const FlightTracker = () => {
                 setStatusMsg(`Verifying connection ${i + 1}: ${validVias[i]}...`);
                 const viaAirport = await fetchAirportData(AIRPORTS_DATABASE, validVias[i]);
                 if (!valid(viaAirport)) {
-                    alert(`Could not find connection airport ${validVias[i]}. Please check the code.`);
+                    showAlert(`Could not find connection airport ${validVias[i]}. Please check the code.`, { tone: 'warning', title: 'Airport not found' });
                     return false;
                 }
                 viaData.push(viaAirport);
@@ -1436,7 +1438,7 @@ const FlightTracker = () => {
         if (skipStatusReset) {
             throw e; // Rethrow to let parent handle it
         }
-        alert("Error saving flight. Please try again.");
+        showAlert("Error saving flight. Please try again.", { tone: 'error', title: 'Could not save flight' });
         return false;
     } finally {
         if (!skipStatusReset) {
@@ -1451,7 +1453,7 @@ const FlightTracker = () => {
       if (isVerifying) return; // already saving
 
       if (formData.isRoundTrip && formData.returnDate && formData.date && formData.returnDate < formData.date) {
-        alert('The return date cannot be before the departure date.');
+        showAlert('The return date cannot be before the departure date.', { tone: 'warning', title: 'Check the dates' });
         return;
       }
 
@@ -1671,9 +1673,15 @@ const FlightTracker = () => {
   // Handler to delete a specific flight by unique ID
   const handleDeleteFlight = async (flightId) => {
     if (!flightId) return;
-    if (!window.confirm('Delete this flight?')) return;
-
     const target = flightsRef.current.find(x => x.id === flightId);
+    if (!target) return;
+    const when = target.date ? ` on ${formatDate(target.date)}` : '';
+    const what = `${target.origin} → ${target.destination}${when}`;
+    const confirmed = await showConfirm(
+      `${what} will be removed from your logbook. This cannot be undone.`,
+      { title: 'Delete this flight?', danger: true, confirmLabel: 'Delete flight' });
+    if (!confirmed) return;
+
     const updated = flightsRef.current.filter(x => x.id !== flightId);
     commitFlights(updated);
 
