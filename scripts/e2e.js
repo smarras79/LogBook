@@ -181,6 +181,17 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   const closeForm = page.locator('form').locator('xpath=ancestor::div[1]').locator('svg').first();
   if (await page.locator('form button[type="submit"]').count()) await closeForm.click().catch(() => {});
 
+  // ── editing a flight ───────────────────────────────────────────────────────
+  await page.waitForTimeout(4200); // let earlier confirmations fade
+  await page.locator('[aria-label="Edit flight"]').first().click();
+  await page.fill('input[placeholder^="Airline"]', 'Air Canada Rouge');
+  await page.locator('form button[type="submit"]').click();
+  await page.locator('[data-app-toast]').first().waitFor({ timeout: 8000 }).catch(() => {});
+  const editedText = (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' ');
+  await shot('8b-edited-confirmation');
+  check('editing a flight shows a confirmation', /Flight updated/.test(editedText) && !/added/.test(editedText), editedText);
+  check('the edit is shown in the logbook', /Air Canada Rouge/.test(await page.innerText('body')));
+
   const countFlights = async () => Number(((await page.innerText('body')).match(/(\d+)\s*TOTAL FLIGHTS/) || [])[1]);
   const before = await countFlights();
   await page.locator('[aria-label="Delete flight"]').first().click();

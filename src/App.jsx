@@ -1498,7 +1498,15 @@ const FlightTracker = () => {
   
   // Handler to copy/duplicate a flight
   const handleUpdateFlightNotes = async (flightId, notes) => {
+    const target = flightsRef.current.find(f => f.id === flightId);
+    if (!target) return;
+    const unchanged = (target.notes || '') === (notes || '');
     commitFlights(flightsRef.current.map(f => (f.id === flightId ? { ...f, notes } : f)));
+    if (!unchanged) {
+      showToast(notes ? 'Notes saved' : 'Notes removed', {
+        detail: [`${target.origin} → ${target.destination}`, target.date ? formatDate(target.date) : ''].filter(Boolean).join(' · '),
+      });
+    }
   };
 
   const handleCopyFlight = (flight) => {
