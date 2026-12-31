@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart3, ChevronDown, ChevronUp, Settings, Plane, Globe, Map, Flag, MapPin, CloudRain, Moon, Users, DollarSign, CreditCard, Trophy, Mountain, Armchair } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronUp, Settings, Plane, Globe, Map as MapIcon, Flag, MapPin, CloudRain, Moon, Users, DollarSign, CreditCard, Trophy, Mountain, Armchair } from 'lucide-react';
 import { statCard, statVal, statLbl } from '../styles/constants';
 import { ALLIANCE_STYLES, ALLIANCE_MEMBERS_DISPLAY } from '../data/airlines';
 import { isAirlineMatch } from '../utils/airlines';
@@ -260,7 +260,7 @@ function StatsSection({
               </div>
             )}
             {visibleStats.routes && (
-              <div style={statCard}><Map size={20}/><div style={statVal}>{Object.keys(groupedFlights).length}</div><div style={statLbl}>Unique Routes</div></div>
+              <div style={statCard}><MapIcon size={20}/><div style={statVal}>{Object.keys(groupedFlights).length}</div><div style={statLbl}>Unique Routes</div></div>
             )}
             {visibleStats.countries && (
               <div style={{...statCard, background: '#fef3c7', borderColor: '#f59e0b'}}>

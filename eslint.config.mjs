@@ -17,6 +17,12 @@ export default [
     },
     settings: { react: { version: 'detect' } },
     rules: {
+      // An import must not take the name of a built-in such as Map or Set: an
+      // icon imported as "Map" silently broke every "new Map()" in the file.
+      'no-restricted-syntax': ['error', {
+        selector: 'ImportSpecifier[local.name=/^(Map|Set|WeakMap|WeakSet|Date|Promise|Object|Array|Error|Number|String|Symbol|JSON|Math|URL|Blob|File|Image|Text|Event|Request|Response|Headers|Infinity)$/]',
+        message: 'This import hides a JavaScript built-in of the same name. Import it under another name ("Map as MapIcon").',
+      }],
       // so that components and React used only inside JSX count as "used"
       'react/jsx-uses-vars': 'error',
       'react/jsx-uses-react': 'error',

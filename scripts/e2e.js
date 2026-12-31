@@ -429,6 +429,18 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await shot('8d-miles-by-class');
   check('the miles-by-class card adds up to total miles', classMiles > 0 && Math.abs(classMiles - totalMilesShown) <= 2 && /Business/.test(classText) && /Chicken/.test(classText), `${classText} | total ${totalMilesShown}`);
 
+  // ── The landmark refresh runs to the end (it once crashed on an icon import named Map) ──
+  {
+    await page.locator('[data-app-dialog] button').last().click({ timeout: 500 }).catch(() => {});
+    const lmButton = page.locator('button[title="Update landmarks for all flights"]');
+    const usable = (await lmButton.count()) === 1 && await lmButton.isEnabled();
+    if (usable) await lmButton.click();
+    await page.locator('[data-app-dialog]', { hasText: /Landmarks refreshed|Refresh failed/ }).waitFor({ timeout: 90000 }).catch(() => {});
+    const lmText = await page.locator('[data-app-dialog]').innerText().catch(() => '');
+    check('refreshing landmarks completes', usable && /Landmarks refreshed/.test(lmText), usable ? lmText : 'the landmark button was missing or disabled');
+    await page.locator('[data-app-dialog] button').last().click().catch(() => {});
+  }
+
   const countFlights = async () => Number(((await page.innerText('body')).match(/(\d+)\s*TOTAL FLIGHTS/) || [])[1]);
   const before = await countFlights();
   await page.locator('[aria-label="Delete flight"]').first().click();

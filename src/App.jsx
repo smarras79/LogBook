@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Edit2, Trophy, Loader2, Mail, Check, AlertCircle, Users, Map, Mountain,
+  Edit2, Trophy, Loader2, Mail, Check, AlertCircle, Users, Mountain,
   LogIn, LogOut, User, Shield
 } from 'lucide-react';
 // Firebase imports
