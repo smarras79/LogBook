@@ -206,6 +206,20 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await shot('8c-copy-confirmation');
   check('saving the copy confirms it was added', /Copy added to your logbook/.test(copySaved), copySaved);
 
+  // ── reversing a flight ─────────────────────────────────────────────────────
+  await page.waitForTimeout(4200);
+  await page.locator('[aria-label="Reverse flight"]').first().click();
+  await page.locator('[data-app-toast]').first().waitFor({ timeout: 5000 }).catch(() => {});
+  const reversedText = (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' ');
+  check('reversing a flight shows a confirmation', /Flight reversed/.test(reversedText) && /YUL → FRA/.test(reversedText), reversedText);
+  check('the form holds the reversed route', (await page.inputValue('input[placeholder^="From"]')) === 'YUL' && (await page.inputValue('input[placeholder^="To"]')) === 'FRA');
+  await page.locator('input[type="date"]').first().fill('2026-11-25');
+  await page.locator('form button[type="submit"]').click();
+  await page.locator('[data-app-toast]', { hasText: 'Reversed flight added' }).waitFor({ timeout: 8000 }).catch(() => {});
+  const reverseSaved = (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' ');
+  await shot('8e-reverse-confirmation');
+  check('saving the reversed flight confirms it was added', /Reversed flight added to your logbook YUL → FRA/.test(reverseSaved), reverseSaved);
+
   // ── miles by class card ────────────────────────────────────────────────────
   const classCard = page.locator('[data-stat="miles-by-class"]');
   const classText = (await classCard.count()) ? (await classCard.innerText()).replace(/\s+/g, ' ') : '';

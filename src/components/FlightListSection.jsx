@@ -647,7 +647,7 @@ const FlightListSection = ({
                         size={14}
                         style={{ cursor: 'pointer', color: '#888' }}
                         title="Add return flight (reverse route)"
-                        onClick={() => handleReverseFlight(f)}
+                        role="button" aria-label="Reverse flight" onClick={() => handleReverseFlight(f)}
                       />
                       <Copy
                         size={14}

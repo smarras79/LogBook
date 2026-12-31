@@ -1429,7 +1429,7 @@ const FlightTracker = () => {
           const source = isImport ? null : formSourceRef.current;
           const title = isEdit ? 'Flight updated'
             : source === 'copy' ? 'Copy added to your logbook'
-            : source === 'reverse' ? 'Return flight added to your logbook'
+            : source === 'reverse' ? 'Reversed flight added to your logbook'
             : newRecord.isRoundTrip ? 'Round trip added to your logbook' : 'Flight added to your logbook';
           showToast(title, { detail });
           if (!isImport) formSourceRef.current = null;
@@ -1579,7 +1579,7 @@ const FlightTracker = () => {
   const handleReverseFlight = (flight) => {
     setEditingFlight(null); // Not editing, creating new
     formSourceRef.current = 'reverse';
-    showToast('Return route copied', { detail: `${flight.destination} → ${flight.origin} · choose a date and save to add it` });
+    showToast('Flight reversed', { detail: `${flight.destination} → ${flight.origin} · choose a date and save to add it` });
     
     // Check if flight has multiple legs
     const hasMultipleLegs = flight.legs && flight.legs.length > 1;
