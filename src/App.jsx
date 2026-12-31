@@ -9,7 +9,8 @@ import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
-  signInWithPopup
+  signInWithPopup,
+  sendEmailVerification
 } from 'firebase/auth';
 import {
   doc,
@@ -20,7 +21,7 @@ import {
   collection,
   getDocs,
   arrayUnion,
-  runTransaction
+  deleteDoc
 } from 'firebase/firestore';
 
 // App modules
@@ -129,6 +130,10 @@ const FlightTracker = () => {
   const [reprocessProgress, setReprocessProgress] = useState({ current: 0, total: 0 });
 
   const geocoder = useRef(null);
+  // Whether the signed-in address is confirmed (always true for Google sign-in).
+  // Everything other travellers can see requires it — the database enforces this too.
+  const [emailVerified, setEmailVerified] = useState(true);
+  const [verifyBusy, setVerifyBusy] = useState(false);
 
   const [formData, setFormData] = useState({
     origin: '', 
@@ -221,6 +226,7 @@ const FlightTracker = () => {
       currentUidRef.current = null;
       setAuthLoading(true);
       try {
+        setEmailVerified(firebaseUser ? firebaseUser.emailVerified : true);
         if (firebaseUser) {
           // Load user's flights from Firestore
           const userDocRef = doc(db, 'users', firebaseUser.uid);
@@ -332,12 +338,12 @@ const FlightTracker = () => {
   useEffect(() => {
     const updatePublicStats = async () => {
       // Don't run during toggle operation or if not opted in
-      if (authUser && contestOptIn && !authLoading && !contestLoading) {
+      if (authUser && contestOptIn && emailVerified && !authLoading && !contestLoading) {
         const stats = calculateUserStats(flights);
         const publicStatsRef = doc(db, 'publicStats', authUser.uid);
         try {
           await setDoc(publicStatsRef, {
-            displayName: nickname || authUser.displayName || 'Anonymous Flyer',
+            displayName: String(nickname || authUser.displayName || 'Anonymous Flyer').slice(0, 60),
             ...stats,
             updatedAt: new Date().toISOString()
           });
@@ -347,12 +353,13 @@ const FlightTracker = () => {
       }
     };
     updatePublicStats();
-  }, [flights, contestOptIn, authUser, authLoading, contestLoading, nickname]);
+  }, [flights, contestOptIn, authUser, authLoading, contestLoading, nickname, emailVerified]);
 
   // Handle contest opt-in toggle
   const handleContestOptInToggle = async (newValue) => {
     if (!authUser || contestLoading) return;
-    
+    if (newValue && !requireVerifiedEmail('joining the leaderboard')) return;
+
     setContestLoading(true);
     const userDocRef = doc(db, 'users', authUser.uid);
     
@@ -366,13 +373,13 @@ const FlightTracker = () => {
         // Add stats to public collection
         const stats = calculateUserStats(flights);
         await setDoc(publicStatsRef, {
-          displayName: nickname || authUser.displayName || 'Anonymous Flyer',
+          displayName: String(nickname || authUser.displayName || 'Anonymous Flyer').slice(0, 60),
           ...stats,
           updatedAt: new Date().toISOString()
         });
       } else {
-        // Remove from public collection by setting opted out flag
-        await setDoc(publicStatsRef, { optedOut: true, updatedAt: new Date().toISOString() });
+        // Remove the entry from the public leaderboard
+        await deleteDoc(publicStatsRef);
       }
       
       // Only update local state after successful Firebase writes
@@ -386,44 +393,74 @@ const FlightTracker = () => {
     }
   };
 
+  // ── Email confirmation ────────────────────────────────────────────────────
+  const requireVerifiedEmail = (what) => {
+    if (emailVerified) return true;
+    showAlert(`Please confirm your email address first: open the link we sent to ${authUser?.email || 'your inbox'}, then press "I've confirmed" in the yellow bar. This keeps anyone from ${what} under an address that is not theirs.`,
+      { tone: 'warning', title: 'Confirm your email' });
+    return false;
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth.currentUser || verifyBusy) return;
+    setVerifyBusy(true);
+    try {
+      await sendEmailVerification(auth.currentUser);
+      showToast('Confirmation email sent', { detail: auth.currentUser.email || '' });
+    } catch (e) {
+      showAlert(e.code === 'auth/too-many-requests'
+        ? 'A confirmation email was sent a moment ago. Please check your inbox (and spam folder) before asking for another.'
+        : 'The confirmation email could not be sent. Please try again in a few minutes.',
+        { tone: 'error', title: 'Could not send' });
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const recheckEmailVerified = async () => {
+    if (!auth.currentUser || verifyBusy) return;
+    setVerifyBusy(true);
+    try {
+      await auth.currentUser.reload();
+      if (auth.currentUser.emailVerified) {
+        await auth.currentUser.getIdToken(true); // the database checks the refreshed sign-in
+        setEmailVerified(true);
+        showToast('Email confirmed', { detail: 'Leaderboard, passenger finder and chat are now available' });
+      } else {
+        showAlert('Your address is not confirmed yet. Open the link in the email we sent you, then try again.', { tone: 'warning', title: 'Not confirmed yet' });
+      }
+    } catch (e) {
+      showAlert('Could not check right now. Please check your connection and try again.', { tone: 'error', title: 'Could not check' });
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
   // ── Shared flight registry (opt-in "fellow passengers") ──────────────────
+  // flightRegistry/{FLIGHT_DATE}/passengers/{uid}: each traveller writes and
+  // removes only their own entry; the database refuses anything else.
+  const registryEntryRef = (key) => doc(db, 'flightRegistry', key, 'passengers', authUser.uid);
+
   const joinFlightRegistry = async (flight) => {
     const key = registryKey(flight);
-    if (!authUser || !key) return;
-    const ref = doc(db, 'flightRegistry', key);
-    const entry = {
+    if (!authUser || !key || !emailVerified) return;
+    await setDoc(registryEntryRef(key), {
       uid: authUser.uid,
-      nickname: nickname || authUser.displayName || 'Anonymous',
+      nickname: String(nickname || authUser.displayName || 'Anonymous').slice(0, 60),
       addedAt: new Date().toISOString()
-    };
-    // Transaction: two travellers registering at the same moment must both end up listed.
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) {
-        tx.set(ref, { flightNumber: flight.flightNumber, date: flight.date, passengers: [entry] });
-        return;
-      }
-      const existing = snap.data().passengers || [];
-      if (!existing.some(p => p.uid === authUser.uid)) tx.update(ref, { passengers: [...existing, entry] });
     });
   };
 
   const leaveFlightRegistry = async (flight) => {
     const key = registryKey(flight);
     if (!authUser || !key) return;
-    const ref = doc(db, 'flightRegistry', key);
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) return;
-      const existing = snap.data().passengers || [];
-      const filtered = existing.filter(p => p.uid !== authUser.uid);
-      if (filtered.length !== existing.length) tx.update(ref, { passengers: filtered });
-    });
+    await deleteDoc(registryEntryRef(key));
   };
 
   // Handle flight matching opt-in toggle
   const handleFlightMatchingToggle = async (newValue) => {
     if (!authUser) return;
+    if (newValue && !requireVerifiedEmail('appearing as a fellow passenger')) return;
 
     const userDocRef = doc(db, 'users', authUser.uid);
 
@@ -454,7 +491,7 @@ const FlightTracker = () => {
 
   // Check for flight matches (other users on same flights)
   const checkFlightMatches = async () => {
-    if (!authUser || !flightMatchingOptIn) return;
+    if (!authUser || !flightMatchingOptIn || !emailVerified) return;
 
     const matches = {};
     const fellowPassengersData = [];
@@ -465,9 +502,18 @@ const FlightTracker = () => {
       const flightKey = registryKey(flight);
       if (!flightKey || matches[flightKey]) continue;
       try {
-        const registryDoc = await getDoc(doc(db, 'flightRegistry', flightKey));
-        if (!registryDoc.exists()) continue;
-        const others = (registryDoc.data().passengers || []).filter(p => String(p.uid) !== myUid);
+        const passengersRef = collection(db, 'flightRegistry', flightKey, 'passengers');
+        let snap;
+        try {
+          snap = await getDocs(passengersRef);
+        } catch (e) {
+          // Only registered passengers may see a flight's list. Our entry is
+          // missing (e.g. it was stored in the previous layout): add it, retry.
+          if (e.code !== 'permission-denied') throw e;
+          await joinFlightRegistry(flight);
+          snap = await getDocs(passengersRef);
+        }
+        const others = snap.docs.map(d => d.data()).filter(p => p && String(p.uid) !== myUid);
         if (others.length === 0) continue;
         matches[flightKey] = others;
         others.forEach(passenger => fellowPassengersData.push({
@@ -493,7 +539,7 @@ const FlightTracker = () => {
       checkFlightMatches();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flights, flightMatchingOptIn, authUser, authLoading]);
+  }, [flights, flightMatchingOptIn, authUser, authLoading, emailVerified]);
 
   // Toggle a fellow passenger as favorite
   const toggleFavoritePassenger = async (passengerUid) => {
@@ -531,6 +577,7 @@ const FlightTracker = () => {
   // Open chat with a fellow passenger
   const openChat = (passenger) => {
     if (!authUser) return;
+    if (!requireVerifiedEmail('sending messages')) return;
     setChatPartner({ uid: passenger.uid, nickname: passenger.nickname || 'Anonymous Traveler' });
     setChatMessages([]);
     setChatInput('');
@@ -561,8 +608,10 @@ const FlightTracker = () => {
         }
         setChatLoading(false);
       } catch (e) {
-        console.error('Error initializing chat document:', e);
-        setChatError('Could not connect to chat. Check your connection.');
+        console.error('Error initializing chat document:', e.code || e.message);
+        setChatError(e.code === 'permission-denied'
+          ? 'This traveller is not accepting messages (they switched off the Fellow Passenger Finder).'
+          : 'Could not connect to chat. Check your connection.');
         setChatLoading(false);
         return;
       }
@@ -618,7 +667,7 @@ const FlightTracker = () => {
   // Send a chat message using arrayUnion for atomic append
   const sendChatMessage = async () => {
     if (!authUser || !chatPartner || !chatInput.trim()) return;
-    const text = chatInput.trim();
+    const text = chatInput.trim().slice(0, 2000);
     setChatInput('');
     setChatError('');
 
@@ -626,7 +675,7 @@ const FlightTracker = () => {
     const chatDocRef = doc(db, 'chats', chatId);
     const newMsg = {
       from: authUser.uid,
-      nickname: nickname || authUser.displayName || 'Anonymous',
+      nickname: String(nickname || authUser.displayName || 'Anonymous').slice(0, 60),
       text,
       ts: new Date().toISOString()
     };
@@ -745,7 +794,7 @@ const FlightTracker = () => {
   const handleSaveNickname = async () => {
     if (!authUser) return;
     
-    const trimmedNickname = nicknameInput.trim();
+    const trimmedNickname = nicknameInput.trim().slice(0, 40);
     const userDocRef = doc(db, 'users', authUser.uid);
     
     try {
@@ -758,7 +807,7 @@ const FlightTracker = () => {
         const publicStatsRef = doc(db, 'publicStats', authUser.uid);
         const stats = calculateUserStats(flights);
         await setDoc(publicStatsRef, {
-          displayName: trimmedNickname || authUser.displayName || 'Anonymous Flyer',
+          displayName: String(trimmedNickname || authUser.displayName || 'Anonymous Flyer').slice(0, 60),
           ...stats,
           updatedAt: new Date().toISOString()
         });
@@ -788,28 +837,6 @@ const FlightTracker = () => {
       gsiScript.onerror = () => console.error('Google sign-in script failed to load');
       document.body.appendChild(gsiScript);
     }
-
-    // 2. Singleton Script Loading for Google Maps
-    const mapScriptId = 'google-maps-script';
-    
-    // Global callback for async loading
-    window.initFlightMaps = () => {
-        if (window.google && window.google.maps) {
-            geocoder.current = new window.google.maps.Geocoder();
-        }
-    };
-
-    if (!document.getElementById(mapScriptId)) {
-      const script3 = document.createElement('script');
-      script3.id = mapScriptId;
-      // Note: &callback=initFlightMaps is crucial for async loading to avoid race conditions
-      script3.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_API_KEY}&loading=async&callback=initFlightMaps`;
-      script3.async = true;
-      script3.defer = true;
-      document.body.appendChild(script3);
-    } else if (window.google && window.google.maps && window.google.maps.Geocoder) {
-        geocoder.current = new window.google.maps.Geocoder();
-    }
   }, []);
 
   // Close alliance dropdown when clicking outside
@@ -824,12 +851,52 @@ const FlightTracker = () => {
     return () => document.removeEventListener('click', handleClickOutside);
   }, [openAllianceDropdown]);
 
+  // Google Maps (used only to name landmarks along a route) is loaded the first
+  // time landmarks are detected, not on every visit. Detection still works
+  // without it, so a failure or timeout simply resolves.
+  const mapsLoading = useRef(null);
+  const ensureGeocoder = () => {
+    if (geocoder.current) return Promise.resolve();
+    if (window.google && window.google.maps && window.google.maps.Geocoder) {
+      geocoder.current = new window.google.maps.Geocoder();
+      return Promise.resolve();
+    }
+    if (!mapsLoading.current) {
+      mapsLoading.current = new Promise((resolve) => {
+        const done = () => { clearTimeout(timer); resolve(); };
+        const timer = setTimeout(done, 8000);
+        window.initFlightMaps = () => {
+          if (window.google && window.google.maps) geocoder.current = new window.google.maps.Geocoder();
+          done();
+        };
+        const script = document.createElement('script');
+        script.id = 'google-maps-script';
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_API_KEY}&loading=async&callback=initFlightMaps`;
+        script.async = true;
+        script.onerror = done;
+        document.body.appendChild(script);
+      });
+    }
+    return mapsLoading.current;
+  };
+
+  const detectLandmarks = async (from, to) => {
+    await ensureGeocoder();
+    return detectLandmarksHybrid(from, to, geocoder, setStatusMsg);
+  };
+
   // --- AUTHENTICATION HANDLERS ---
   const handleSignup = async (e) => {
     e.preventDefault();
     setAuthError('');
     try {
-      await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      try {
+        await sendEmailVerification(cred.user);
+        showToast('Confirmation email sent', { detail: `Open the link we sent to ${cred.user.email}`, duration: 8000 });
+      } catch (e) {
+        console.error('Could not send the confirmation email:', e.code || e.message);
+      }
       setShowAuthModal(false);
       setAuthEmail('');
       setAuthPassword('');
@@ -1160,7 +1227,7 @@ const FlightTracker = () => {
                 const legFrom = await fetchAirportData(AIRPORTS_DATABASE, leg.origin);
                 const legTo = await fetchAirportData(AIRPORTS_DATABASE, leg.destination);
                 if (legFrom && legTo) {
-                  const legFeatures = await detectLandmarksHybrid(legFrom, legTo, geocoder, setStatusMsg);
+                  const legFeatures = await detectLandmarks(legFrom, legTo);
                   allFeatures = [...new Set([...allFeatures, ...legFeatures])];
                   legs.push({ ...leg, featuresCrossed: legFeatures });
                 } else {
@@ -1168,7 +1235,7 @@ const FlightTracker = () => {
                 }
               }
             } else {
-              allFeatures = await detectLandmarksHybrid(from, to, geocoder, setStatusMsg);
+              allFeatures = await detectLandmarks(from, to);
               if (flight.legs && flight.legs.length === 1) legs = [{ ...flight.legs[0], featuresCrossed: allFeatures }];
             }
             refreshed.set(flight.id, { featuresCrossed: allFeatures, legs, landmarkVersion: LANDMARK_DETECTION_VERSION });
@@ -1298,7 +1365,7 @@ const FlightTracker = () => {
                 let legFeatures = [];
                 if (flightData.checkLandmarks) {
                     setStatusMsg(`Analyzing leg ${i + 1}: ${legFrom.code} → ${legTo.code}...`);
-                    legFeatures = await detectLandmarksHybrid(legFrom, legTo, geocoder, setStatusMsg);
+                    legFeatures = await detectLandmarks(legFrom, legTo);
                 } else {
                     // Keep landmarks already known for an unchanged leg.
                     const same = previousLegs.find(l => l.origin === legFrom.code && l.destination === legTo.code);
@@ -1333,7 +1400,7 @@ const FlightTracker = () => {
             let features;
 
             if (flightData.checkLandmarks) {
-                features = await detectLandmarksHybrid(from, to, geocoder, setStatusMsg);
+                features = await detectLandmarks(from, to);
             } else if (isEditWithSameRoute) {
                 features = editing.featuresCrossed || [];
             } else {
@@ -1792,6 +1859,7 @@ const FlightTracker = () => {
                     type="text"
                     value={nicknameInput}
                     onChange={(e) => setNicknameInput(e.target.value)}
+                    maxLength={40}
                     placeholder="Enter nickname"
                     autoFocus
                     onKeyDown={(e) => {
@@ -2063,6 +2131,17 @@ const FlightTracker = () => {
           >
             Sign Up Free
           </button>
+        </div>
+      )}
+
+      {authUser && !emailVerified && (
+        <div role="status" data-verify-banner style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', color: '#92400e', fontSize: '13px' }}>
+          <Mail size={18} style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1, minWidth: '220px' }}>
+            Please confirm your email address: open the link we sent to <strong>{authUser.email}</strong>. Your logbook works meanwhile; the leaderboard, passenger finder and chat unlock once it is confirmed.
+          </span>
+          <button type="button" disabled={verifyBusy} onClick={recheckEmailVerified} style={{ background: '#92400e', border: '1px solid #92400e', color: '#fff', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>I&apos;ve confirmed</button>
+          <button type="button" disabled={verifyBusy} onClick={resendVerificationEmail} style={{ background: '#fff', border: '1px solid #fde68a', color: '#92400e', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>Resend email</button>
         </div>
       )}
 

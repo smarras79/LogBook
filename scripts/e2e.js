@@ -97,6 +97,44 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await step('signed-up'); await shot('1-signed-in');
   check('sign-up works and the logbook opens', !(await page.innerText('body')).includes('Sign in to start your logbook'));
 
+  // ── Security hardening ─────────────────────────────────────────────────
+  const csp = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
+  check('the page carries a content-security policy', /default-src 'self'/.test(csp) && /object-src 'none'/.test(csp) && !/script-src[^;]*'unsafe-(inline|eval)'/.test(csp));
+  const inlineRan = await page.evaluate(() => new Promise((resolve) => {
+    window.__injected = false;
+    const s = document.createElement('script'); s.textContent = 'window.__injected = true'; document.body.appendChild(s);
+    const x = document.createElement('script'); x.src = 'https://evil.example/x.js';
+    x.onerror = () => resolve({ inline: window.__injected, remote: 'blocked' }); x.onload = () => resolve({ inline: window.__injected, remote: 'loaded' });
+    document.body.appendChild(x);
+  }));
+  check('an injected inline script does not run', inlineRan.inline === false);
+  check('a script from another server is refused before any request is made', inlineRan.remote === 'blocked' && !external.includes('evil.example'), external.join(','));
+  check('Google Maps is not loaded on a normal visit', !external.includes('maps.googleapis.com'), external.join(','));
+  errors.length = 0; // the two refusals above are logged by the browser on purpose
+
+  check('a new password account is asked to confirm its email', (await page.locator('[data-verify-banner]').count()) === 1);
+  const oob = await (await fetch('http://127.0.0.1:9099/emulator/v1/projects/flightlog-82a3c/oobCodes')).json();
+  const verifyLink = (oob.oobCodes || []).filter(c => c.requestType === 'VERIFY_EMAIL').pop();
+  check('a confirmation email is sent at sign-up', !!verifyLink);
+  await page.locator('[data-verify-banner] button', { hasText: "I've confirmed" }).click();
+  await page.locator('[data-app-dialog]').waitFor({ timeout: 5000 }).catch(() => {});
+  check('pressing "I\'ve confirmed" too early is refused', /Not confirmed yet/.test(await page.locator('[data-app-dialog]').innerText().catch(() => '')));
+  await page.locator('[data-app-dialog] button').last().click();
+  if (verifyLink) await fetch(verifyLink.oobLink);
+  await page.locator('[data-verify-banner] button', { hasText: "I've confirmed" }).click();
+  await page.waitForTimeout(2500);
+  check('after opening the emailed link the banner goes away', (await page.locator('[data-verify-banner]').count()) === 0);
+  await page.waitForTimeout(4500);
+
+  const framePage = await browser.newPage();
+  await framePage.route('**/*', (route) => (['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));
+  await framePage.goto('http://127.0.0.1:4173/LogBook/privacy.html');
+  await framePage.setContent('<iframe id="f" src="http://localhost:4173/LogBook/" width="900" height="600"></iframe>');
+  const framed = framePage.frameLocator('#f');
+  await framed.locator('[data-framed]').waitFor({ timeout: 8000 }).catch(() => {});
+  check('the site refuses to run inside another page', (await framed.locator('[data-framed]').count()) === 1 && (await framed.locator('button').count()) === 0);
+  await framePage.close();
+
   // ── Gmail import ──────────────────────────────────────────────────────────
   await page.locator('button', { hasText: 'Add Flights from Gmail' }).click();
   await page.waitForTimeout(500);
@@ -248,6 +286,37 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await page.waitForTimeout(4500);
   check('confirmations disappear by themselves', (await page.locator('[data-app-toast]').count()) === 0);
   check('no browser alert/confirm boxes were used', dialogs.length === 0, dialogs.join(' | '));
+
+  // ── leaderboard + passenger finder (what other travellers can see) ───────
+  const admin = { headers: { Authorization: 'Bearer owner', 'content-type': 'application/json' } }; // emulator-only bypass
+  const DOCS = 'http://127.0.0.1:8085/v1/projects/flightlog-82a3c/databases/(default)/documents';
+  const passengerEntries = async () => (await (await fetch(`${DOCS}:runQuery`, { ...admin, method: 'POST',
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'passengers', allDescendants: true }] } }) })).json())
+    .filter(r => r.document).map(r => r.document);
+  const leaderboardEntries = async () => ((await (await fetch(`${DOCS}/publicStats`, admin)).json()).documents || []);
+  const finderSwitch = page.locator('input[type="checkbox"][style*="rgb(22, 163, 74)"]').first();
+  const contestSwitch = page.locator('input[type="checkbox"][style*="rgb(245, 158, 11)"]').first();
+
+  await finderSwitch.click();
+  await page.waitForTimeout(2500);
+  let entries = await passengerEntries();
+  const paths = entries.map(d => d.name.split('/documents/')[1]);
+  check('switching on the passenger finder registers one entry per flight, under the traveller\'s own id',
+    entries.length >= 1 && paths.every(p => /^flightRegistry\/[^/]+\/passengers\/[^/]+$/.test(p)) &&
+    entries.every(d => d.fields.uid.stringValue === d.name.split('/').pop()), paths.join(', '));
+  check('a registry entry holds only id, nickname and time', entries.every(d => Object.keys(d.fields).sort().join() === 'addedAt,nickname,uid'));
+  await finderSwitch.click();
+  await page.waitForTimeout(2500);
+  check('switching it off removes the entries', (await passengerEntries()).length === 0);
+
+  await contestSwitch.click();
+  await page.waitForTimeout(2500);
+  let board = await leaderboardEntries();
+  check('joining the leaderboard publishes totals without an email address',
+    board.length === 1 && !('email' in board[0].fields) && 'totalMiles' in board[0].fields, JSON.stringify(board.map(d => Object.keys(d.fields))));
+  await contestSwitch.click();
+  await page.waitForTimeout(2500);
+  check('leaving the leaderboard removes the entry', (await leaderboardEntries()).length === 0);
 
   check('no JavaScript errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   console.log('other hosts the page tried to reach (all blocked in this test):', [...new Set(external)].join(', ') || 'none');

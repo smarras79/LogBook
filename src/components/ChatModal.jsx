@@ -135,6 +135,7 @@ const ChatModal = ({
           type="text"
           value={chatInput}
           onChange={e => setChatInput(e.target.value)}
+          maxLength={2000}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); } }}
           placeholder="Type a message..."
           autoFocus

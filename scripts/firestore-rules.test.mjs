@@ -3,7 +3,7 @@
 //   npx firebase emulators:exec --only firestore --project demo-logbook "node scripts/firestore-rules.test.mjs"
 // (needs Java 21+; with newer firebase-tools, Java 25)
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, arrayUnion, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, arrayUnion } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-logbook', firestore: { rules: fs.readFileSync(new URL('../firestore.rules', import.meta.url),'utf8'), host:'127.0.0.1', port:8085 } });
 let pass=0, fail=0;
@@ -14,7 +14,7 @@ const carol = env.authenticatedContext('carol', { email:'carol@example.com' }).f
 const fakeAdmin = env.authenticatedContext('mallory', { email:'simone.marras@gmail.com', email_verified:false }).firestore();
 const admin = env.authenticatedContext('adminuid', { email:'simone.marras@gmail.com', email_verified:true }).firestore();
 const anon = env.unauthenticatedContext().firestore();
-const newUser = { flights: [], email:'x', createdAt:'now', contestOptIn:false, flightMatchingOptIn:false, nickname:'', isAdmin:false, blocked:false };
+const newUser = { flights: [], email:'', createdAt:'now', contestOptIn:false, flightMatchingOptIn:false, nickname:'', isAdmin:false, blocked:false };
 
 // users
 await t('owner get missing doc', assertSucceeds(getDoc(doc(alice,'users/alice'))));
@@ -45,41 +45,92 @@ await t('admin revokes', assertSucceeds(updateDoc(doc(admin,'users/alice'), { is
 await t('alice no longer lists', assertFails(getDocs(collection(alice,'users'))));
 // legacy doc without isAdmin/blocked fields
 await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(),'users/carol'), { flights: [] }));
-await t('legacy doc owner update', assertSucceeds(updateDoc(doc(carol,'users/carol'), { flights:[{id:'9'}], email:'c' })));
+await t('legacy doc owner update', assertSucceeds(updateDoc(doc(carol,'users/carol'), { flights:[{id:'9'}], email:'carol@example.com' })));
 await t('legacy doc self-admin denied', assertFails(updateDoc(doc(carol,'users/carol'), { isAdmin:true })));
 
+// email handling in the user document
+await t('owner cannot store someone else\'s email', assertFails(updateDoc(doc(alice,'users/alice'), { email:'victim@example.com' })));
+await t('owner can store own email', assertSucceeds(updateDoc(doc(alice,'users/alice'), { email:'alice@example.com' })));
+await t('nickname length is capped', assertFails(updateDoc(doc(alice,'users/alice'), { nickname:'x'.repeat(101) })));
+await t('flights must be a list', assertFails(updateDoc(doc(alice,'users/alice'), { flights:'lots' })));
+await t('create with a foreign email denied', assertFails(setDoc(doc(env.authenticatedContext('eve', { email:'eve@example.com', email_verified:true }).firestore(),'users/eve'), {...newUser, email:'victim@example.com'})));
+
+// an account whose email was never confirmed (password sign-up, link not clicked)
+const dave = env.authenticatedContext('dave', { email:'dave@example.com', email_verified:false }).firestore();
+await t('unverified: private logbook works', assertSucceeds(setDoc(doc(dave,'users/dave'), {...newUser, email:'dave@example.com'})));
+await t('unverified: logbook update works', assertSucceeds(updateDoc(doc(dave,'users/dave'), { flights:[{id:'1'}] })));
+await t('unverified: leaderboard entry denied', assertFails(setDoc(doc(dave,'publicStats/dave'), { displayName:'D', totalMiles:1 })));
+await t('unverified: registry entry denied', assertFails(setDoc(doc(dave,'flightRegistry/LH325_2026-12-27/passengers/dave'), { uid:'dave', nickname:'D', addedAt:'now' })));
+
 // publicStats
-await t('stats write', assertSucceeds(setDoc(doc(alice,'publicStats/alice'), { displayName:'Al', totalMiles:1 })));
-await t('stats with email denied', assertFails(setDoc(doc(alice,'publicStats/alice'), { displayName:'Al', email:'a@b' })));
-await t('stats other write denied', assertFails(setDoc(doc(bob,'publicStats/alice'), { displayName:'x' })));
+const stats = { displayName:'Al', totalMiles:1, totalFlights:2, uniqueCountries:1, uniqueAirports:2, totalCO2:3, updatedAt:'now' };
+await t('stats write', assertSucceeds(setDoc(doc(alice,'publicStats/alice'), stats)));
+await t('stats with email denied', assertFails(setDoc(doc(alice,'publicStats/alice'), {...stats, email:'a@b' })));
+await t('stats with text for a number denied', assertFails(setDoc(doc(alice,'publicStats/alice'), {...stats, totalMiles:'a lot' })));
+await t('stats with an oversized name denied', assertFails(setDoc(doc(alice,'publicStats/alice'), {...stats, displayName:'x'.repeat(61) })));
+await t('stats with extra junk fields denied', assertFails(setDoc(doc(alice,'publicStats/alice'), {...stats, a:1,b:1,c:1,d:1,e:1,f:1 })));
+await t('stats other write denied', assertFails(setDoc(doc(bob,'publicStats/alice'), stats)));
 await t('stats list', assertSucceeds(getDocs(collection(bob,'publicStats'))));
 await t('stats anon denied', assertFails(getDocs(collection(anon,'publicStats'))));
 await t('stats opt-out', assertSucceeds(setDoc(doc(alice,'publicStats/alice'), { optedOut:true, updatedAt:'n' })));
 await t('admin deletes stats', assertSucceeds(deleteDoc(doc(admin,'publicStats/alice'))));
 
-// registry (same transaction shape as the app)
-const join = (db, uid) => runTransaction(db, async tx => { const ref = doc(db,'flightRegistry/LH325_2026-12-27'); const s = await tx.get(ref);
-  if (!s.exists()) tx.set(ref, { flightNumber:'LH325', date:'2026-12-27', passengers:[{uid}] }); else tx.update(ref, { passengers:[...s.data().passengers, {uid}] }); });
-await t('registry join create', assertSucceeds(join(alice,'alice')));
-await t('registry join update', assertSucceeds(join(bob,'bob')));
-await t('registry get', assertSucceeds(getDoc(doc(bob,'flightRegistry/LH325_2026-12-27'))));
-await t('registry list denied', assertFails(getDocs(collection(bob,'flightRegistry'))));
-await t('registry delete denied', assertFails(deleteDoc(doc(bob,'flightRegistry/LH325_2026-12-27'))));
-await t('registry anon denied', assertFails(getDoc(doc(anon,'flightRegistry/LH325_2026-12-27'))));
-await t('registry other fields denied', assertFails(updateDoc(doc(bob,'flightRegistry/LH325_2026-12-27'), { flightNumber:'X' })));
+// registry: one entry per passenger, owned by that passenger
+const FL = 'flightRegistry/LH325_2026-12-27';
+const entry = (uid) => ({ uid, nickname: uid, addedAt: 'now' });
+await t('registry: join', assertSucceeds(setDoc(doc(alice, FL + '/passengers/alice'), entry('alice'))));
+await t('registry: join (bob)', assertSucceeds(setDoc(doc(bob, FL + '/passengers/bob'), entry('bob'))));
+await t('registry: cannot add someone else', assertFails(setDoc(doc(bob, FL + '/passengers/carol'), entry('carol'))));
+await t('registry: cannot write under own id with another uid', assertFails(setDoc(doc(bob, FL + '/passengers/bob'), entry('alice'))));
+await t('registry: cannot overwrite another passenger', assertFails(setDoc(doc(bob, FL + '/passengers/alice'), entry('alice'))));
+await t('registry: cannot remove another passenger', assertFails(deleteDoc(doc(bob, FL + '/passengers/alice'))));
+await t('registry: extra fields denied', assertFails(setDoc(doc(bob, FL + '/passengers/bob'), {...entry('bob'), email:'b@x' })));
+await t('registry: passengers see each other', assertSucceeds(getDocs(collection(alice, FL + '/passengers'))));
+const carolV = env.authenticatedContext('carol', { email:'carol@example.com', email_verified:true }).firestore();
+await t('registry: outsiders cannot see the passengers', assertFails(getDocs(collection(carolV, FL + '/passengers'))));
+await t('registry: outsiders cannot read one passenger', assertFails(getDoc(doc(carolV, FL + '/passengers/alice'))));
+await t('registry: own (missing) entry is readable', assertSucceeds(getDoc(doc(carolV, FL + '/passengers/carol'))));
+await t('registry: anon denied', assertFails(getDocs(collection(anon, FL + '/passengers'))));
+await t('registry: flights cannot be listed', assertFails(getDocs(collection(alice, 'flightRegistry'))));
+await t('registry: old shared documents are closed (read)', assertFails(getDoc(doc(alice, FL))));
+await t('registry: old shared documents are closed (write)', assertFails(setDoc(doc(alice, FL), { flightNumber:'LH325', date:'2026-12-27', passengers:[] })));
+await t('registry: leave', assertSucceeds(deleteDoc(doc(bob, FL + '/passengers/bob'))));
+await t('registry: after leaving, the list is hidden again', assertFails(getDocs(collection(bob, FL + '/passengers'))));
 
 // chats
+await env.withSecurityRulesDisabled(async c => {
+  await updateDoc(doc(c.firestore(),'users/alice'), { flightMatchingOptIn:true });
+  await updateDoc(doc(c.firestore(),'users/bob'), { flightMatchingOptIn:true });
+});
+const msg = (from, text='hi') => ({ from, nickname: from, text, ts: 'now' + Math.random() });
 await t('chat existence check by participant', assertSucceeds(getDoc(doc(alice,'chats/alice_bob'))));
-await t('chat existence check by outsider denied', assertFails(getDoc(doc(carol,'chats/alice_bob'))));
+await t('chat existence check by outsider denied', assertFails(getDoc(doc(carolV,'chats/alice_bob'))));
 await t('chat create', assertSucceeds(setDoc(doc(bob,'chats/alice_bob'), { participants:['bob','alice'], messages:[] })));
-await t('chat create for others denied', assertFails(setDoc(doc(carol,'chats/alice_x'), { participants:['alice','x'], messages:[] })));
-await t('chat create wrong id denied', assertFails(setDoc(doc(carol,'chats/alice_zed'), { participants:['carol','zed'], messages:[] })));
-await t('chat send', assertSucceeds(updateDoc(doc(alice,'chats/alice_bob'), { messages: arrayUnion({from:'alice', text:'hi'}) })));
+await t('chat with someone who did not opt in denied', assertFails(setDoc(doc(alice,'chats/alice_carol'), { participants:['alice','carol'], messages:[] })));
+await t('chat create for others denied', assertFails(setDoc(doc(carolV,'chats/alice_bob2'), { participants:['alice','bob2'], messages:[] })));
+await t('chat create wrong id denied', assertFails(setDoc(doc(carolV,'chats/alice_zed'), { participants:['carol','alice'], messages:[] })));
+await t('chat by unverified account denied', assertFails(setDoc(doc(dave,'chats/alice_dave'), { participants:['alice','dave'], messages:[] })));
+const m1 = msg('alice');
+await t('chat send', assertSucceeds(updateDoc(doc(alice,'chats/alice_bob'), { messages: arrayUnion(m1) })));
+await t('chat reply', assertSucceeds(updateDoc(doc(bob,'chats/alice_bob'), { messages: arrayUnion(msg('bob')) })));
+await t('chat third message', assertSucceeds(updateDoc(doc(alice,'chats/alice_bob'), { messages: arrayUnion(msg('alice','third')) })));
+await t('chat: cannot send as the other person', assertFails(updateDoc(doc(bob,'chats/alice_bob'), { messages: arrayUnion(msg('alice','I owe you money')) })));
+await t('chat: cannot erase the history', assertFails(updateDoc(doc(bob,'chats/alice_bob'), { messages: [] })));
+{
+  const current = (await getDoc(doc(bob,'chats/alice_bob'))).data().messages;
+  await t('chat: cannot rewrite an earlier message', assertFails(updateDoc(doc(bob,'chats/alice_bob'), { messages: [{...current[0], text:'changed'}, ...current.slice(1), msg('bob')] })));
+  await t('chat: cannot drop an earlier message', assertFails(updateDoc(doc(bob,'chats/alice_bob'), { messages: [...current.slice(1), msg('bob'), msg('bob')] })));
+  await t('chat: identical history plus one own message is accepted', assertSucceeds(updateDoc(doc(bob,'chats/alice_bob'), { messages: [...current, msg('bob','fourth')] })));
+}
+await t('chat: cannot send two at once', assertFails(updateDoc(doc(bob,'chats/alice_bob'), { messages: arrayUnion(msg('bob'), msg('bob')) })));
+await t('chat: oversized message denied', assertFails(updateDoc(doc(bob,'chats/alice_bob'), { messages: arrayUnion(msg('bob','x'.repeat(2001))) })));
+await t('chat: empty message denied', assertFails(updateDoc(doc(bob,'chats/alice_bob'), { messages: arrayUnion(msg('bob','')) })));
 await t('chat read by participant', assertSucceeds(getDoc(doc(bob,'chats/alice_bob'))));
-await t('chat read by outsider denied', assertFails(getDoc(doc(carol,'chats/alice_bob'))));
+await t('chat read by outsider denied', assertFails(getDoc(doc(carolV,'chats/alice_bob'))));
 await t('chat read by admin denied', assertFails(getDoc(doc(admin,'chats/alice_bob'))));
-await t('chat write by outsider denied', assertFails(updateDoc(doc(carol,'chats/alice_bob'), { messages: [] })));
+await t('chat write by outsider denied', assertFails(updateDoc(doc(carolV,'chats/alice_bob'), { messages: arrayUnion(msg('carol')) })));
 await t('chat hijack participants denied', assertFails(updateDoc(doc(alice,'chats/alice_bob'), { participants:['alice','carol'] })));
+await t('chat delete denied', assertFails(deleteDoc(doc(alice,'chats/alice_bob'))));
 await t('chat list denied', assertFails(getDocs(collection(alice,'chats'))));
 console.log(`rules: ${pass} passed, ${fail} failed`);
 await env.cleanup(); process.exit(fail?1:0);
