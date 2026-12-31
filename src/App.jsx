@@ -61,6 +61,10 @@ const INITIAL_ADMIN_EMAIL = 'simone.marras@gmail.com';
 // ./data/, ./utils/, and ./config/ modules above.
 
 
+// Shown when Google closes its window without giving access. Google decides
+// this per account, and the site cannot override it.
+const GMAIL_REFUSED_HELP = 'Google did not give access to Gmail, so nothing was read. If Google showed "This app is blocked", your Google account does not allow it (common for work or school accounts and for accounts with extra protection). You can still add those flights with the "Other email" button: paste the booking text or drop the saved email file.';
+
 const FlightTracker = () => {
   const [authUser, setAuthUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -1362,7 +1366,8 @@ const FlightTracker = () => {
           }
           if (!resp || resp.error || !resp.access_token) {
             finishGmailImport();
-            if (resp && resp.error !== 'access_denied') showAlert('Google sign-in failed. Please try again.', { tone: 'error', title: 'Google sign-in failed' });
+            if (resp && resp.error === 'access_denied') showAlert(GMAIL_REFUSED_HELP, { tone: 'info', title: 'Gmail was not opened' });
+            else if (resp) showAlert('Google sign-in failed. Please try again.', { tone: 'error', title: 'Google sign-in failed' });
             return;
           }
           if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPES)) {
@@ -1376,6 +1381,9 @@ const FlightTracker = () => {
           finishGmailImport();
           if (error && error.type === 'popup_failed_to_open') {
             showAlert('The Google sign-in window was blocked. Please allow pop-ups for this site and try again.', { tone: 'warning', title: 'Pop-up blocked' });
+          } else if (error && error.type === 'popup_closed') {
+            // Also what happens after Google's own "This app is blocked" page.
+            showAlert(GMAIL_REFUSED_HELP, { tone: 'info', title: 'Gmail was not opened' });
           }
         },
       });
