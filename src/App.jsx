@@ -40,6 +40,8 @@ import LeaderboardModal from './components/LeaderboardModal';
 import ChatModal from './components/ChatModal';
 import GmailImportProgressModal from './components/GmailImportProgressModal';
 import ImportSuggestionsModal from './components/ImportSuggestionsModal';
+import EmailPasteImportModal from './components/EmailPasteImportModal';
+import { importFlightsFromEmails } from './services/emailFileImportService';
 import FlightFormModal from './components/FlightFormModal';
 import StatsSection from './components/StatsSection';
 import AuthModal from './components/AuthModal';
@@ -117,6 +119,7 @@ const FlightTracker = () => {
     currentQueryText: ''
   });
   const [showGmailRange, setShowGmailRange] = useState(false);
+  const [showPasteImport, setShowPasteImport] = useState(false);
   const [importSummary, setImportSummary] = useState(null);
   const gmailAuthTimeoutRef = useRef(null);
   const gmailScanAbortRef = useRef(null);
@@ -1122,6 +1125,28 @@ const FlightTracker = () => {
     setShowGmailRange(true);
   };
 
+  // ── Import from a pasted / dropped email (any mail provider) ─────────────
+  // Parsed in this browser only; the text and files are dropped afterwards.
+  const handlePasteImport = ({ text, files }) => {
+    let result;
+    try {
+      result = importFlightsFromEmails({ text, files, existingFlights: flightsRef.current });
+    } catch (e) {
+      console.error('Email import failed');
+      showAlert('That email could not be read. Try copying its text and pasting it instead.', { tone: 'error', title: 'Could not read the email' });
+      return;
+    }
+    if (result.suggestions.length === 0) {
+      showAlert('No flight could be read from that. Make sure you copied the whole booking confirmation (route, date and flight number), or add the flight manually.',
+        { tone: 'info', title: 'No flight found' });
+      return; // the dialog stays open so the text can be corrected
+    }
+    setShowPasteImport(false);
+    setSuggestedFlights(result.suggestions);
+    setImportSummary({ ...result.stats, found: result.suggestions.length });
+    setShowImport(true);
+  };
+
   const runGmailScan = async (accessToken, dateRange) => {
     const controller = new AbortController();
     gmailScanAbortRef.current = controller;
@@ -2058,6 +2083,13 @@ const FlightTracker = () => {
             {importing ? <Loader2 className="animate-spin" size={18}/> : <Mail size={18}/>}
             {importing ? "Scanning..." : "Add Flights from Gmail"}
           </button>
+          <button
+            onClick={() => { if (!authUser) { openAuthModal('login'); return; } setShowPasteImport(true); }}
+            title="Paste a booking email or drop an .eml file — for Outlook, Yahoo, iCloud and others (read in your browser only)"
+            style={{ background: '#fff', color: '#1d4ed8', border: '1px solid #bfdbfe', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', display: 'flex', gap: '6px', alignItems: 'center', lineHeight: '18px' }}
+          >
+            <Mail size={18}/> Other email
+          </button>
           <button onClick={() => {
             if (!authUser) { openAuthModal('login'); return; }
             setEditingFlight(null);
@@ -2159,6 +2191,10 @@ const FlightTracker = () => {
           onCancel={() => setShowGmailRange(false)}
           onSearch={startGmailScan}
         />
+      )}
+
+      {showPasteImport && (
+        <EmailPasteImportModal onCancel={() => setShowPasteImport(false)} onImport={handlePasteImport} />
       )}
 
       {importProgress.show && (

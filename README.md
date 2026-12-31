@@ -392,6 +392,10 @@ MIT License - Free to use, modify, and distribute
 3. An email is opened only if the sender is a known airline / travel agency or the subject reads like a booking document (`looksLikeFlightEmail` in `src/services/gmailImportService.js`). Everything else stays unopened.
 4. The parser (`src/services/gmailParsingService.js`) extracts route, date, flight number, airline, aircraft and cabin. Only those fields (`toSavableFlight`) are saved, and only for flights the user adds. No email text, subject, booking reference or payment detail is stored or logged.
 
+### Other mail providers ("Other email")
+
+Outlook, Yahoo, iCloud, Proton and work mailboxes cannot be linked from a browser-only site the way Gmail can. For those, "Other email" lets the traveller paste the text of a booking confirmation or drop the saved email (`.eml`). `src/services/emailFileImportService.js` turns it into the same message shape the Gmail import uses and runs the same parser, in memory, with no network request at all. Only the flight fields are kept; the pasted text and files are discarded when the dialog closes.
+
 The site owner therefore never has access to anyone's email. Never commit Google OAuth client-secret files (they are git-ignored); the browser flow does not need one.
 
 ## 🧪 Tests

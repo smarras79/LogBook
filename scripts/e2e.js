@@ -62,6 +62,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED/.test(m.text())) errors.push(m.text().slice(0, 200)); });
   page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
 
+  const requestLog = [];
+  page.on('request', r => requestLog.push(r.url()));
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (['localhost', '127.0.0.1'].includes(url.hostname)) return route.continue();
@@ -134,6 +136,38 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await framed.locator('[data-framed]').waitFor({ timeout: 8000 }).catch(() => {});
   check('the site refuses to run inside another page', (await framed.locator('[data-framed]').count()) === 1 && (await framed.locator('button').count()) === 0);
   await framePage.close();
+
+  // ── Paste / drop import for other mail providers ─────────────────────────
+  const requestsBefore = requestLog.length;
+  await page.locator('button', { hasText: 'Other email' }).click();
+  const pasteDialog = page.locator('[data-paste-import]');
+  await pasteDialog.waitFor({ timeout: 5000 });
+  await shot('1b-paste-dialog');
+  await pasteDialog.locator('textarea').fill('Hi Jane, lunch on Friday? Card ending 4242.');
+  await pasteDialog.locator('button', { hasText: 'Find flights' }).click();
+  await page.locator('[data-app-dialog]').waitFor({ timeout: 5000 }).catch(() => {});
+  check('pasting something that is not a booking says so', /No flight found/.test(await page.locator('[data-app-dialog]').innerText().catch(() => '')));
+  await page.locator('[data-app-dialog] button').last().click();
+  await pasteDialog.locator('textarea').fill('Your booking is confirmed\nBooking reference: K7PQ2M  Passenger: Jane Doe\nBritish Airways flight BA 117\nLondon (LHR) to New York (JFK)\nWednesday, 4 March 2026  Departs 08:25\nTotal paid: GBP 512.30  Visa ending 4242');
+  await pasteDialog.locator('[data-paste-import-files]').setInputFiles([
+    { name: 'iberia.eml', mimeType: 'message/rfc822', buffer: Buffer.from('From: Iberia <reservas@iberia.com>\r\nSubject: =?UTF-8?Q?Confirmaci=C3=B3n_de_reserva?=\r\nDate: Mon, 3 Nov 2025 10:00:00 +0100\r\nContent-Type: text/plain; charset=iso-8859-1\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nVuelo IB 3170 Madrid (MAD) a Barcelona (BCN) el 12 de enero, salida 07:30. Tarjeta 4242.\r\n', 'latin1') },
+    { name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
+  ]);
+  await page.waitForTimeout(500);
+  check('a file that is not an email is refused with an explanation', /ticket\.pdf: PDF files cannot be read/.test(await pasteDialog.innerText()));
+  await pasteDialog.locator('button', { hasText: 'Find flights' }).click();
+  await page.locator('#import-title').waitFor({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const pasteBody = await page.innerText('body');
+  await shot('1c-paste-results');
+  check('pasted text and a dropped .eml file both yield their flight', /LHR\s*→\s*JFK/.test(pasteBody) && /MAD\s*→\s*BCN/.test(pasteBody) && /BA\s?117/.test(pasteBody) && /IB\s?3170/.test(pasteBody));
+  check('the year of the .eml flight comes from the email date', /2026-01-12|Jan(uary)? 12,? 2026|12 Jan(uary)? 2026/.test(pasteBody), pasteBody.match(/\d{4}-\d\d-\d\d|\w{3,9} \d{1,2},? \d{4}/g)?.join(' | '));
+  check('no name, price, card or booking reference is shown', !/4242|512\.30|K7PQ2M|Jane/.test(pasteBody));
+  const duringPaste = requestLog.slice(requestsBefore).filter(u => !/^http:\/\/localhost:4173\//.test(u));
+  check('reading a pasted email sends nothing anywhere', duringPaste.length === 0, duringPaste.join(', '));
+  await page.locator('[aria-label="Close"], #import-title ~ button').first().click();
+  await page.waitForTimeout(300);
+  check('the results can be closed without adding anything', (await page.locator('#import-title').count()) === 0);
 
   // ── Gmail import ──────────────────────────────────────────────────────────
   await page.locator('button', { hasText: 'Add Flights from Gmail' }).click();

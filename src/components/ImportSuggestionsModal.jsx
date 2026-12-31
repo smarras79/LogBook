@@ -41,7 +41,9 @@ const ImportSuggestionsModal = ({
           <AlertCircle size={40} style={{marginBottom:'15px', color:'#ccc'}}/>
           <p style={{fontWeight:'500', marginBottom:'10px'}}>No flights found</p>
           <p style={{fontSize:'13px', color:'#999', lineHeight:'1.5'}}>
-            {importSummary
+            {importSummary && importSummary.source === 'paste'
+              ? <>No flight could be read from that email.</>
+              : importSummary
               ? <>We looked at {importSummary.emailsMatched} email{importSummary.emailsMatched === 1 ? '' : 's'} from airlines and travel sites in that period and none contained a flight we could read.</>
               : <>No flight emails were found in that period.</>}
             <br/>Try a wider date range, or add the flight manually.
@@ -173,7 +175,13 @@ const ImportSuggestionsModal = ({
         )}
 
         <div style={{marginTop:'15px', paddingTop:'15px', borderTop:'1px solid #eee', fontSize:'11px', color:'#999', textAlign:'center', lineHeight: 1.6}}>
-          {importSummary && (
+          {importSummary && importSummary.source === 'paste' && (
+            <div>
+              {importSummary.emailsOpened} email{importSummary.emailsOpened === 1 ? '' : 's'} read in your browser; nothing was uploaded.
+              {importSummary.failedEmails > 0 && <span style={{color:'#b45309'}}> {importSummary.failedEmails} could not be read.</span>}
+            </div>
+          )}
+          {importSummary && importSummary.source !== 'paste' && (
             <div>
               {importSummary.emailsOpened} flight email{importSummary.emailsOpened === 1 ? '' : 's'} read in your browser
               {importSummary.emailsSkipped > 0 && <>, {importSummary.emailsSkipped} unrelated email{importSummary.emailsSkipped === 1 ? '' : 's'} left unopened</>}.
