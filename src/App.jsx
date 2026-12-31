@@ -239,10 +239,22 @@ const FlightTracker = () => {
       }
     } catch (error) {
       console.error('Error saving flights:', error.code || error.message);
+      if (error.code === 'permission-denied' && currentUidRef.current === uid) {
+        // The database refused the write. The usual reason: this account was
+        // signed in again elsewhere and secured, which ends older sessions
+        // (see "validSince" in firestore.rules). A fresh sign-in fixes it.
+        setAuthError('For your security this device was signed out, because your account was signed in again more recently elsewhere. Please sign in again. Your last change on this device was not saved.');
+        setAuthMode('login');
+        setShowAuthModal(true);
+        try { await signOut(auth); } catch (e) { /* ignore */ }
+        return;
+      }
       setSaveError(
         /exceeds the maximum allowed size|invalid-argument/i.test(`${error.code} ${error.message}`)
           ? 'Your logbook has grown too large to save in one piece. Your latest change was not saved online.'
-          : 'Your latest change could not be saved online. Check your connection — it will be retried on your next change.'
+          : error.code === 'resource-exhausted'
+            ? 'The database has reached its usage limit for today, so your latest change could not be saved online. It will be retried on your next change.'
+            : `Your latest change could not be saved online${error.code ? ` (${error.code})` : ''}. Check your connection — it will be retried on your next change.`
       );
     } finally {
       state.saving = false;
