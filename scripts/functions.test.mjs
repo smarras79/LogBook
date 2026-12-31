@@ -9,7 +9,7 @@
 //
 // (functions/ needs its dependencies first: cd functions && npm install)
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, applyActionCode } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import net from 'net';
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, arrayUnion, writeBatch } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
@@ -188,10 +188,21 @@ ok('email: has a plain-text and an HTML part', /Content-Type: text\/plain/.test(
 const button = body.match(/<a href="([^"]+)"[^>]*background:#4f46e5[^>]*>Confirm my email<\/a>/);
 ok('email: contains a button', Boolean(button), body.slice(0, 200));
 const href = button ? button[1].replace(/&amp;/g, '&') : '';
-ok('email: the button opens the site directly', href.startsWith(`${SITE}?mode=verifyEmail&oobCode=`), href);
+ok('email: the button opens the site directly', href.startsWith(`${SITE}?confirm=${newbie.uid}.`), href);
 await refused('email: a second one right away is refused', sendMail({ site: SITE }), 'resource-exhausted');
 ok('email: …and not sent', mails.length === 1);
-await applyActionCode(auth, new URL(href || 'http://x/?oobCode=none').searchParams.get('oobCode')).catch(() => {});
+const confirm = httpsCallable(functions, 'confirmEmail');
+const theCode = new URL(href || 'http://x/?confirm=none').searchParams.get('confirm');
+ok('email: only a hash of the code is stored, out of reach of browsers', await getDoc(doc(db, 'emailConfirmations', newbie.uid)).then(() => false, () => true));
+await refused('confirm: a wrong code is refused', confirm({ code: `${newbie.uid}.${'A'.repeat(43)}` }), 'not-found');
+await refused('confirm: a malformed code is refused', confirm({ code: '../x.y' }), 'not-found');
+await refused('confirm: a code for nobody is refused', confirm({ code: `nobody.${'A'.repeat(43)}` }), 'not-found');
+await newbie.reload();
+ok('confirm: wrong codes confirm nothing', newbie.emailVerified === false);
+await signOut(auth); // the email is often opened on another device, not signed in
+ok('confirm: the real code is accepted without being signed in', (await confirm({ code: theCode })).data.confirmed === true);
+await refused('confirm: the code works only once', confirm({ code: theCode }), 'not-found');
+await login('newbie@example.com');
 await newbie.reload();
 ok('email: the code in the button confirms the address', newbie.emailVerified === true);
 
@@ -199,7 +210,7 @@ ok('email: the code in the button confirms the address', newbie.emailVerified ==
 await createUserWithEmailAndPassword(auth, 'newbie2@example.com', PW);
 await sendMail({ site: 'https://evil.example/LogBook/' });
 const body2 = decodeQP((mails[1] || { raw: '' }).raw);
-ok('email: a foreign site address is ignored', body2.includes('href="https://smarras79.github.io/LogBook/?mode=verifyEmail&amp;oobCode=') && !body2.includes('evil.example'), body2.slice(0, 200));
+ok('email: a foreign site address is ignored', body2.includes('href="https://smarras79.github.io/LogBook/?confirm=') && !body2.includes('evil.example'), body2.slice(0, 200));
 ok('email: the limit record cannot be read from a browser', await getDoc(doc(db, 'mailLimits', auth.currentUser.uid)).then(() => false, () => true));
 smtp.close();
 

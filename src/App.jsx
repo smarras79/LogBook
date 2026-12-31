@@ -12,7 +12,7 @@ import {
   signInWithPopup,
   applyActionCode
 } from 'firebase/auth';
-import { sendConfirmationEmail, siteUrl } from './services/verificationEmail';
+import { sendConfirmationEmail, confirmEmailCode, siteUrl } from './services/verificationEmail';
 import {
   doc,
   setDoc,
@@ -450,8 +450,9 @@ const FlightTracker = () => {
   // the logbook or the sign-in form, with no intermediate page.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const mode = params.get('mode');
-    const code = params.get('oobCode');
+    const ownCode = params.get('confirm');   // from the site's own button email
+    const mode = ownCode ? 'verifyEmail' : params.get('mode');
+    const code = ownCode || params.get('oobCode');
     if (!mode || !code) return;
     if (mode !== 'verifyEmail') {
       // e.g. a password reset: handled by Firebase's own page
@@ -461,9 +462,10 @@ const FlightTracker = () => {
     window.history.replaceState(null, '', siteUrl());
     (async () => {
       try {
-        await applyActionCode(auth, code);
+        if (ownCode) await confirmEmailCode(ownCode);
+        else await applyActionCode(auth, code);
       } catch (e) {
-        showAlert(e.code === 'auth/expired-action-code' || e.code === 'auth/invalid-action-code'
+        showAlert(e.code === 'auth/expired-action-code' || e.code === 'auth/invalid-action-code' || e.code === 'functions/not-found'
           ? 'This confirmation link has expired or was already used. If your address still shows as unconfirmed, sign in and press "Resend email".'
           : 'Your address could not be confirmed right now. Please try the link again in a moment.',
           { tone: 'warning', title: 'Confirmation link' });

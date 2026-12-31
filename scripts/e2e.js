@@ -174,6 +174,11 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await linkPage.goto('http://localhost:4173/LogBook/?mode=verifyEmail&oobCode=used-or-invalid');
     await linkPage.locator('[data-app-dialog]').waitFor({ timeout: 10000 }).catch(() => {});
     check('a used or invalid link is explained', /expired or was already used/.test(await linkPage.locator('[data-app-dialog]').innerText().catch(() => '')));
+    // the site's own button email uses "?confirm=<code>", checked by the server function
+    await linkPage.goto('http://localhost:4173/LogBook/?confirm=someone.' + 'A'.repeat(43));
+    await linkPage.locator('[data-app-dialog]').waitFor({ timeout: 15000 }).catch(() => {});
+    check('a wrong code from a button email is refused and explained', /expired or was already used/.test(await linkPage.locator('[data-app-dialog]').innerText().catch(() => '')));
+    check('…and removed from the address bar', !/confirm=/.test(linkPage.url()), linkPage.url());
     await linkPage.context().close();
   }
 

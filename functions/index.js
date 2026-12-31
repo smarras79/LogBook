@@ -8,6 +8,7 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const nodemailer = require('nodemailer');
+const crypto = require('crypto');
 const { initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
@@ -104,7 +105,7 @@ exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2, enf
   // Private chats this user took part in (their messages go with them).
   const chats = await db.collection('chats').where('participants', 'array-contains', uid).get();
 
-  await deleteInBatches(db, [...registryRefs, ...chats.docs.map(d => d.ref), db.doc(`publicStats/${uid}`), db.doc(`mailLimits/${uid}`), db.doc(`registryQuota/${uid}`), userRef]);
+  await deleteInBatches(db, [...registryRefs, ...chats.docs.map(d => d.ref), db.doc(`publicStats/${uid}`), db.doc(`mailLimits/${uid}`), db.doc(`emailConfirmations/${uid}`), db.doc(`registryQuota/${uid}`), userRef]);
 
   return {
     accountDeleted,
@@ -135,6 +136,9 @@ const SITE_URLS = ['https://smarras79.github.io/LogBook/', 'http://localhost:300
 // With a domain of its own, put SITE_URL=https://your.domain/ in functions/.env.
 if (/^https:\/\/[a-z0-9.-]+\/([\w-]+\/)*$/i.test(process.env.SITE_URL || '')) SITE_URLS.unshift(process.env.SITE_URL);
 if (process.env.FUNCTIONS_EMULATOR === 'true') SITE_URLS.push('http://localhost:4173/LogBook/');
+
+const CONFIRM_VALID_MS = 24 * 60 * 60 * 1000;   // a confirmation link works for one day
+const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
 const RESEND_WAIT_MS = 15000;   // same wait the website shows on its button
 const MAX_EMAILS_PER_DAY = 8;
@@ -231,21 +235,18 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
   // The link goes to one of the site's own addresses, never to a caller-chosen one.
   const asked = request.data && request.data.site;
   const site = SITE_URLS.includes(asked) ? asked : SITE_URLS[0];
-  let firebaseLink;
-  try {
-    firebaseLink = await getAuth().generateEmailVerificationLink(user.email, { url: site });
-  } catch (e) {
-    // Firebase limits how many confirmation links one address may be sent in
-    // a short time; its own email would be refused for the same reason.
-    if (/TOO_MANY_ATTEMPTS/.test(String(e && e.message))) {
-      throw new HttpsError('resource-exhausted', 'Too many confirmation emails were requested for this address. Please wait a while before asking for another.');
-    }
-    console.error('confirmation link not created:', (e && e.code) || 'error');
-    throw new HttpsError('unavailable', 'The confirmation link could not be created.');
-  }
-  const code = new URL(firebaseLink).searchParams.get('oobCode');
-  if (!code) throw new HttpsError('internal', 'Could not create the confirmation link.');
-  const link = `${site}?mode=verifyEmail&oobCode=${encodeURIComponent(code)}`;
+
+  // A one-time code of our own (Firebase's link service allows only a few
+  // links in a short time and refuses the rest). Only its hash is stored; the
+  // code itself exists only in the email. confirmEmail below checks it.
+  const token = crypto.randomBytes(32).toString('base64url');
+  await db.doc(`emailConfirmations/${user.uid}`).set({
+    hash: sha256(token),
+    email: user.email,
+    expiresAt: now + CONFIRM_VALID_MS,
+    wrongTries: 0,
+  });
+  const link = `${site}?confirm=${user.uid}.${token}`;
 
   try {
     await transport.sendMail({ from: { name: 'LogBook', address: from }, to: user.email, ...confirmationEmail(link) });
@@ -255,4 +256,41 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
     throw new HttpsError('unavailable', 'The confirmation email could not be sent.');
   }
   return { sent: true };
+});
+
+
+// Confirms an email address from the code in the emailed button. Needs no
+// sign-in: the email is often opened on another device. The code is 256 random
+// bits, valid for a day, usable once, and dropped after a few wrong attempts.
+exports.confirmEmail = onCall({ region: 'us-central1', maxInstances: 3, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+  const invalid = () => new HttpsError('not-found', 'This confirmation link has expired or was already used.');
+  const code = request.data && request.data.code;
+  if (typeof code !== 'string' || code.length > 200) throw invalid();
+  const dot = code.indexOf('.');
+  const uid = code.slice(0, dot);
+  const token = code.slice(dot + 1);
+  if (dot < 1 || !/^[A-Za-z0-9]{1,128}$/.test(uid) || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) throw invalid();
+
+  const db = getFirestore();
+  const ref = db.doc(`emailConfirmations/${uid}`);
+  const snap = await ref.get();
+  if (!snap.exists) throw invalid();
+  const data = snap.data();
+  if (!(data.expiresAt > Date.now())) { await ref.delete(); throw invalid(); }
+
+  const given = Buffer.from(sha256(token), 'hex');
+  const stored = Buffer.from(String(data.hash || ''), 'hex');
+  if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
+    if ((data.wrongTries || 0) >= 9) await ref.delete();
+    else await ref.update({ wrongTries: (data.wrongTries || 0) + 1 });
+    throw invalid();
+  }
+
+  // The code confirms the address it was sent to, nothing else.
+  let user;
+  try { user = await getAuth().getUser(uid); } catch { await ref.delete(); throw invalid(); }
+  if (!user.email || user.email !== data.email) { await ref.delete(); throw invalid(); }
+  await getAuth().updateUser(uid, { emailVerified: true });
+  await ref.delete();
+  return { confirmed: true };
 });

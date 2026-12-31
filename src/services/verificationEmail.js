@@ -15,12 +15,17 @@ export const siteUrl = () => new URL(import.meta.env.BASE_URL, window.location.o
 // left without a confirmation message.
 const SERVER_REFUSED = new Set(['functions/resource-exhausted', 'functions/failed-precondition']);
 
-const sendThroughServer = async () => {
+const callServer = async (name, data) => {
   const { getFunctions, httpsCallable, connectFunctionsEmulator } = await import('firebase/functions');
   const functions = getFunctions(app, 'us-central1');
   if (import.meta.env.VITE_USE_EMULATORS === '1') connectFunctionsEmulator(functions, '127.0.0.1', 5001);
-  await httpsCallable(functions, 'sendVerificationEmail', { timeout: 30000 })({ site: siteUrl() });
+  return httpsCallable(functions, name, { timeout: 30000 })(data);
 };
+
+const sendThroughServer = () => callServer('sendVerificationEmail', { site: siteUrl() });
+
+/** Confirms the address from the code in the emailed button ("?confirm=…"). */
+export const confirmEmailCode = async (code) => { await callServer('confirmEmail', { code }); };
 
 /**
  * @param {import('firebase/auth').User} user the signed-in, not yet confirmed user
