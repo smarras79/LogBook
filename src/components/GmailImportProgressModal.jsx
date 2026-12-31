@@ -16,7 +16,7 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
             height: '60px',
             margin: '0 auto 20px',
             borderRadius: '50%',
-            background: 'linear-gradient(135deg, #4285F4 0%, #34A853 100%)',
+            background: 'linear-gradient(135deg, #35cbe9 0%, #34a853 100%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -27,21 +27,21 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
           <h2 style={{margin: '0 0 8px 0', fontSize: '20px', fontWeight: '600'}}>
             {importProgress.phase === 'searching' ? `Searching ${importProgress.provider === 'outlook' ? 'Outlook' : 'Gmail'}...` : 'Analyzing Emails...'}
           </h2>
-          <p style={{margin: 0, color: '#666', fontSize: '14px'}}>
+          <p style={{margin: 0, color: '#aab6c0', fontSize: '14px'}}>
             {importProgress.currentQueryText}
           </p>
         </div>
 
         {/* Progress Bar */}
         <div style={{
-          background: '#f0f0f0',
+          background: 'var(--surface-2)',
           borderRadius: '10px',
           height: '12px',
           overflow: 'hidden',
           marginBottom: '15px'
         }}>
           <div style={{
-            background: 'linear-gradient(90deg, #4285F4 0%, #34A853 100%)',
+            background: 'linear-gradient(90deg, #35cbe9 0%, #34a853 100%)',
             height: '100%',
             borderRadius: '10px',
             transition: 'width 0.3s ease',
@@ -59,29 +59,29 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
           marginBottom: '20px'
         }}>
           <div style={{
-            background: '#f8f9fa',
+            background: 'hsla(190, 75%, 55%, 0.10)',
             padding: '12px',
             borderRadius: '10px'
           }}>
-            <div style={{fontSize: '24px', fontWeight: '700', color: '#4285F4'}}>
+            <div style={{fontSize: '24px', fontWeight: '700', color: '#5bdcf5'}}>
               {importProgress.phase === 'searching'
                 ? `${importProgress.currentQuery}/${importProgress.totalQueries}`
                 : `${importProgress.currentEmail}/${importProgress.totalEmails}`
               }
             </div>
-            <div style={{fontSize: '11px', color: '#666', marginTop: '4px'}}>
+            <div style={{fontSize: '11px', color: '#aab6c0', marginTop: '4px'}}>
               {importProgress.phase === 'searching' ? 'Searches' : 'Emails checked'}
             </div>
           </div>
           <div style={{
-            background: '#f0fdf4',
+            background: 'hsla(138, 75%, 55%, 0.10)',
             padding: '12px',
             borderRadius: '10px'
           }}>
-            <div style={{fontSize: '24px', fontWeight: '700', color: '#16a34a'}}>
+            <div style={{fontSize: '24px', fontWeight: '700', color: '#78edc2'}}>
               {importProgress.foundFlights}
             </div>
-            <div style={{fontSize: '11px', color: '#666', marginTop: '4px'}}>
+            <div style={{fontSize: '11px', color: '#aab6c0', marginTop: '4px'}}>
               Flights Found
             </div>
           </div>
@@ -90,7 +90,7 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
         {/* Percentage */}
         <div style={{
           fontSize: '13px',
-          color: '#999'
+          color: '#7d8a95'
         }}>
           {importProgress.phase === 'searching'
             ? `${Math.round((importProgress.currentQuery / (importProgress.totalQueries || 1)) * 100)}% complete`
@@ -104,7 +104,7 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
           <button
             type="button"
             onClick={onCancel}
-            style={{ marginTop: '18px', padding: '8px 18px', border: '1px solid #ddd', background: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: '#555' }}
+            style={{ marginTop: '18px', padding: '8px 18px', border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: '#e8eef2' }}
           >
             Cancel
           </button>

@@ -21,11 +21,11 @@ const open = (dialog) => new Promise((resolve) => {
 });
 
 const TONES = {
-  error:   { Icon: AlertCircle,   color: '#dc2626', bg: '#fef2f2', title: 'Something went wrong' },
-  warning: { Icon: AlertTriangle, color: '#d97706', bg: '#fffbeb', title: 'Please check' },
-  success: { Icon: CheckCircle,   color: '#16a34a', bg: '#f0fdf4', title: 'Done' },
-  info:    { Icon: Info,          color: '#2563eb', bg: '#eff6ff', title: 'Good to know' },
-  danger:  { Icon: Trash2,        color: '#dc2626', bg: '#fef2f2', title: 'Are you sure?' },
+  error:   { Icon: AlertCircle,   color: '#e76a6a', bg: 'hsla(0, 80%, 60%, 0.12)', title: 'Something went wrong' },
+  warning: { Icon: AlertTriangle, color: '#f7b76e', bg: 'hsla(47, 75%, 55%, 0.10)', title: 'Please check' },
+  success: { Icon: CheckCircle,   color: '#78edc2', bg: 'hsla(138, 75%, 55%, 0.10)', title: 'Done' },
+  info:    { Icon: Info,          color: '#60d8f0', bg: 'hsla(190, 75%, 55%, 0.10)', title: 'Good to know' },
+  danger:  { Icon: Trash2,        color: '#e76a6a', bg: 'hsla(0, 80%, 60%, 0.12)', title: 'Are you sure?' },
 };
 
 // A message box with a single OK button. Resolves when it is closed.
@@ -115,7 +115,7 @@ export function AppDialogHost() {
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 100000,
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px',
-        fontFamily: 'sans-serif', // same as the rest of the site
+        fontFamily: 'inherit',
       }}
     >
       <div
@@ -124,7 +124,7 @@ export function AppDialogHost() {
         aria-labelledby="app-dialog-title"
         aria-describedby="app-dialog-message"
         style={{
-          background: '#fff', borderRadius: '20px', padding: '28px', width: '100%', maxWidth: '420px',
+          background: 'var(--surface)', borderRadius: '20px', padding: '28px', width: '100%', maxWidth: '420px',
           boxShadow: '0 20px 60px rgba(0,0,0,0.25)', boxSizing: 'border-box',
         }}
       >
@@ -136,11 +136,11 @@ export function AppDialogHost() {
             <Icon size={22} color={tone.color} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 id="app-dialog-title" style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#111' }}>
+            <h2 id="app-dialog-title" style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#e8eef2' }}>
               {title}
             </h2>
             <p id="app-dialog-message" style={{
-              margin: 0, fontSize: '14px', lineHeight: 1.5, color: '#555',
+              margin: 0, fontSize: '14px', lineHeight: 1.5, color: '#e8eef2',
               whiteSpace: 'pre-line', overflowWrap: 'anywhere',
             }}>
               {current.message}
@@ -151,14 +151,14 @@ export function AppDialogHost() {
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '24px', flexWrap: 'wrap' }}>
           {isConfirm && (
             <button type="button" onClick={() => close(false)}
-              style={{ ...baseButton, background: '#fff', color: '#333', border: '1px solid #ddd' }}>
+              style={{ ...baseButton, background: 'var(--surface)', color: '#e8eef2', border: '1px solid var(--border)' }}>
               {current.cancelLabel}
             </button>
           )}
           <button type="button" ref={primaryRef} onClick={() => close(true)}
             style={{
               ...baseButton, border: 'none', color: '#fff',
-              background: isConfirm && current.danger ? '#dc2626' : '#000',
+              background: isConfirm && current.danger ? '#db2424' : '#1e242c',
             }}>
             {isConfirm ? current.confirmLabel : current.okLabel}
           </button>
@@ -183,7 +183,7 @@ function ToastStack() {
       style={{
         position: 'fixed', left: 0, right: 0, bottom: '24px', zIndex: 100001, pointerEvents: 'none',
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '0 16px',
-        fontFamily: 'sans-serif',
+        fontFamily: 'inherit',
       }}
     >
       {items.map(t => (
@@ -194,19 +194,19 @@ function ToastStack() {
           style={{
             pointerEvents: 'auto', cursor: 'pointer', maxWidth: '100%', boxSizing: 'border-box',
             display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 18px 12px 14px',
-            background: '#111', color: '#fff', borderRadius: '14px', fontSize: '14px',
+            background: 'var(--surface-3)', color: '#fff', borderRadius: '14px', fontSize: '14px',
             boxShadow: '0 10px 30px rgba(0,0,0,0.25)', animation: 'app-toast-in 0.2s ease-out',
           }}
         >
           <div style={{
-            flexShrink: 0, width: '28px', height: '28px', borderRadius: '50%', background: '#16a34a',
+            flexShrink: 0, width: '28px', height: '28px', borderRadius: '50%', background: '#19bd81',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <Check size={16} color="#fff" strokeWidth={3} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600 }}>{t.message}</div>
-            {t.detail && <div style={{ fontSize: '13px', color: '#cbd5e1', marginTop: '2px' }}>{t.detail}</div>}
+            {t.detail && <div style={{ fontSize: '13px', color: '#7d8a95', marginTop: '2px' }}>{t.detail}</div>}
           </div>
         </div>
       ))}

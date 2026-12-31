@@ -48,7 +48,7 @@ const pill = (label, color) => (
 
 const StatBox = ({ label, value, color }) => (
   <div style={{
-    background: '#fff',
+    background: 'var(--surface)',
     border: `1px solid ${color}22`,
     borderLeft: `4px solid ${color}`,
     borderRadius: '10px',
@@ -56,7 +56,7 @@ const StatBox = ({ label, value, color }) => (
     flex: '1 1 160px'
   }}>
     <div style={{ fontSize: '22px', fontWeight: '700', color }}>{value}</div>
-    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>{label}</div>
+    <div style={{ fontSize: '12px', color: '#aab6c0', marginTop: '2px' }}>{label}</div>
   </div>
 );
 
@@ -67,29 +67,29 @@ const ConfirmDialog = ({ message, onConfirm, onCancel }) => (
     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000
   }}>
     <div role="alertdialog" aria-modal="true" style={{
-      background: '#fff', borderRadius: '20px', padding: '28px', boxSizing: 'border-box',
+      background: 'var(--surface)', borderRadius: '20px', padding: '28px', boxSizing: 'border-box',
       maxWidth: '420px', width: '100%', boxShadow: '0 20px 60px rgba(0,0,0,0.25)'
     }}>
       <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
         <div style={{
-          flexShrink: 0, width: '44px', height: '44px', borderRadius: '50%', background: '#fef2f2',
+          flexShrink: 0, width: '44px', height: '44px', borderRadius: '50%', background: 'hsla(0, 80%, 60%, 0.12)',
           display: 'flex', alignItems: 'center', justifyContent: 'center'
         }}>
-          <AlertTriangle size={22} color="#dc2626" />
+          <AlertTriangle size={22} color="#e76a6a" />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#111' }}>Are you sure?</h2>
-          <p style={{ margin: 0, color: '#555', fontSize: '14px', lineHeight: 1.5 }}>{message}</p>
+          <h2 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#e8eef2' }}>Are you sure?</h2>
+          <p style={{ margin: 0, color: '#e8eef2', fontSize: '14px', lineHeight: 1.5 }}>{message}</p>
         </div>
       </div>
       <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '24px' }}>
         <button onClick={onCancel} style={{
-          padding: '11px 22px', borderRadius: '10px', border: '1px solid #ddd', minWidth: '96px',
-          background: '#fff', color: '#333', cursor: 'pointer', fontSize: '14px', fontWeight: 600
+          padding: '11px 22px', borderRadius: '10px', border: '1px solid var(--border)', minWidth: '96px',
+          background: 'var(--surface)', color: '#e8eef2', cursor: 'pointer', fontSize: '14px', fontWeight: 600
         }}>Cancel</button>
         <button onClick={onConfirm} style={{
           padding: '11px 22px', borderRadius: '10px', border: 'none', minWidth: '96px',
-          background: '#dc2626', color: '#fff', cursor: 'pointer',
+          background: '#db2424', color: '#fff', cursor: 'pointer',
           fontSize: '14px', fontWeight: 600
         }}>Confirm</button>
       </div>
@@ -284,8 +284,8 @@ const AdminDashboard = ({ authUser, onClose }) => {
   // ── Sort header helper ───────────────────────────────────────────────────
 
   const SortIcon = ({ field }) => {
-    if (sortField !== field) return <span style={{ color: '#cbd5e1', marginLeft: '4px' }}>↕</span>;
-    return <span style={{ color: '#6366f1', marginLeft: '4px' }}>{sortDir === 'asc' ? '↑' : '↓'}</span>;
+    if (sortField !== field) return <span style={{ color: '#7d8a95', marginLeft: '4px' }}>↕</span>;
+    return <span style={{ color: '#6063f1', marginLeft: '4px' }}>{sortDir === 'asc' ? '↑' : '↓'}</span>;
   };
 
   const thStyle = (field) => ({
@@ -295,12 +295,12 @@ const AdminDashboard = ({ authUser, onClose }) => {
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: '0.05em',
-    color: '#64748b',
+    color: '#aab6c0',
     cursor: 'pointer',
     userSelect: 'none',
     whiteSpace: 'nowrap',
-    borderBottom: '2px solid #e2e8f0',
-    background: '#f8fafc'
+    borderBottom: '2px solid var(--border)',
+    background: 'var(--surface)'
   });
 
   // ── Export CSV ───────────────────────────────────────────────────────────
@@ -350,14 +350,14 @@ const AdminDashboard = ({ authUser, onClose }) => {
           display: 'flex', flexDirection: 'column', alignItems: 'stretch'
         }}>
           <div style={{
-            background: '#f1f5f9', borderRadius: '16px',
+            background: 'var(--surface)', borderRadius: '16px',
             maxWidth: '1100px', margin: '0 auto', width: '100%',
             boxShadow: '0 25px 60px rgba(0,0,0,0.25)',
             overflow: 'hidden'
           }}>
             {/* ─── Header ─── */}
             <div style={{
-              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+              background: 'linear-gradient(135deg, var(--surface-3) 0%, #1e242c 100%)',
               padding: '24px 28px',
               display: 'flex', justifyContent: 'space-between', alignItems: 'center'
             }}>
@@ -366,30 +366,30 @@ const AdminDashboard = ({ authUser, onClose }) => {
                   background: 'rgba(99,102,241,0.3)', borderRadius: '10px',
                   padding: '8px', display: 'flex'
                 }}>
-                  <Shield size={22} color="#a5b4fc" />
+                  <Shield size={22} color="#a3e7f5" />
                 </div>
                 <div>
                   <h2 style={{ margin: 0, color: '#fff', fontSize: '18px', fontWeight: '700' }}>Admin Dashboard</h2>
-                  <p style={{ margin: 0, color: '#94a3b8', fontSize: '12px' }}>Logged in as {authUser?.email}</p>
+                  <p style={{ margin: 0, color: '#7d8a95', fontSize: '12px' }}>Logged in as {authUser?.email}</p>
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <button onClick={exportCsv} title="Export CSV" style={{
                   background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)',
-                  color: '#e2e8f0', borderRadius: '8px', padding: '8px 14px',
+                  color: '#7d8a95', borderRadius: '8px', padding: '8px 14px',
                   cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px'
                 }}>
                   <Download size={14} /> Export CSV
                 </button>
                 <button onClick={fetchUsers} title="Refresh" style={{
                   background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)',
-                  color: '#e2e8f0', borderRadius: '8px', padding: '8px', cursor: 'pointer', display: 'flex'
+                  color: '#7d8a95', borderRadius: '8px', padding: '8px', cursor: 'pointer', display: 'flex'
                 }}>
                   <RefreshCw size={16} />
                 </button>
                 <button onClick={onClose} style={{
                   background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)',
-                  color: '#e2e8f0', borderRadius: '8px', padding: '8px', cursor: 'pointer', display: 'flex'
+                  color: '#7d8a95', borderRadius: '8px', padding: '8px', cursor: 'pointer', display: 'flex'
                 }}>
                   <X size={18} />
                 </button>
@@ -398,12 +398,12 @@ const AdminDashboard = ({ authUser, onClose }) => {
 
             {/* ─── Summary stats ─── */}
             <div style={{ padding: '20px 28px', display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
-              <StatBox label="Total Users" value={fmt(users.length)} color="#6366f1" />
-              <StatBox label="Active Users" value={fmt(users.length - blockedCount)} color="#10b981" />
-              <StatBox label="Blocked" value={fmt(blockedCount)} color="#ef4444" />
-              <StatBox label="Admins" value={fmt(adminCount)} color="#f59e0b" />
-              <StatBox label="Total Flights Logged" value={fmt(totalFlights)} color="#3b82f6" />
-              <StatBox label="Total Miles" value={fmt(Math.round(totalMiles / 1000)) + 'k'} color="#8b5cf6" />
+              <StatBox label="Total Users" value={fmt(users.length)} color="#6063f1" />
+              <StatBox label="Active Users" value={fmt(users.length - blockedCount)} color="#72f3c4" />
+              <StatBox label="Blocked" value={fmt(blockedCount)} color="#f15f5f" />
+              <StatBox label="Admins" value={fmt(adminCount)} color="#f6bc5a" />
+              <StatBox label="Total Flights Logged" value={fmt(totalFlights)} color="#5adcf6" />
+              <StatBox label="Total Miles" value={fmt(Math.round(totalMiles / 1000)) + 'k'} color="#8a5bf6" />
             </div>
 
             {/* ─── Filters ─── */}
@@ -412,7 +412,7 @@ const AdminDashboard = ({ authUser, onClose }) => {
               display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center'
             }}>
               <div style={{ position: 'relative', flex: '1 1 220px' }}>
-                <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#7d8a95' }} />
                 <input
                   type="text"
                   placeholder="Search by email or nickname…"
@@ -420,8 +420,8 @@ const AdminDashboard = ({ authUser, onClose }) => {
                   onChange={e => setSearch(e.target.value)}
                   style={{
                     width: '100%', padding: '9px 12px 9px 34px',
-                    border: '1px solid #e2e8f0', borderRadius: '8px',
-                    fontSize: '13px', outline: 'none', background: '#fff',
+                    border: '1px solid var(--border)', borderRadius: '8px',
+                    fontSize: '13px', outline: 'none', background: 'var(--surface)',
                     boxSizing: 'border-box'
                   }}
                 />
@@ -430,13 +430,13 @@ const AdminDashboard = ({ authUser, onClose }) => {
                 <button key={f} onClick={() => setStatusFilter(f)} style={{
                   padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: '600',
                   cursor: 'pointer', border: '1px solid',
-                  borderColor: statusFilter === f ? '#6366f1' : '#e2e8f0',
-                  background: statusFilter === f ? '#6366f1' : '#fff',
-                  color: statusFilter === f ? '#fff' : '#475569',
+                  borderColor: statusFilter === f ? 'hsla(238, 75%, 55%, 0.35)' : '#232a33',
+                  background: statusFilter === f ? '#3539e9' : '#10141a',
+                  color: statusFilter === f ? '#fff' : '#e8eef2',
                   textTransform: 'capitalize'
                 }}>{f}</button>
               ))}
-              <span style={{ fontSize: '12px', color: '#94a3b8', marginLeft: 'auto' }}>
+              <span style={{ fontSize: '12px', color: '#7d8a95', marginLeft: 'auto' }}>
                 {filtered.length} of {users.length} users
               </span>
             </div>
@@ -445,22 +445,22 @@ const AdminDashboard = ({ authUser, onClose }) => {
             <div style={{ overflowX: 'auto', padding: '0 28px 28px' }}>
               {permissionError ? (
                 <div style={{
-                  background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px',
+                  background: 'hsla(0, 80%, 60%, 0.12)', border: '1px solid hsla(0, 75%, 55%, 0.35)', borderRadius: '12px',
                   padding: '28px 32px', margin: '8px 0'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-                    <AlertTriangle size={24} color="#dc2626" />
-                    <span style={{ fontWeight: '700', fontSize: '15px', color: '#dc2626' }}>
+                    <AlertTriangle size={24} color="#e76a6a" />
+                    <span style={{ fontWeight: '700', fontSize: '15px', color: '#e76a6a' }}>
                       Firestore permission denied
                     </span>
                   </div>
-                  <p style={{ color: '#7f1d1d', fontSize: '13px', lineHeight: '1.6', margin: '0 0 16px' }}>
+                  <p style={{ color: '#e38282', fontSize: '13px', lineHeight: '1.6', margin: '0 0 16px' }}>
                     The Firestore security rules need to be updated to allow admin access to the
-                    <code style={{ background: '#fee2e2', padding: '1px 5px', borderRadius: '4px' }}>users</code> collection.
-                    Deploy the included <code style={{ background: '#fee2e2', padding: '1px 5px', borderRadius: '4px' }}>firestore.rules</code> file:
+                    <code style={{ background: 'hsla(0, 80%, 60%, 0.12)', padding: '1px 5px', borderRadius: '4px' }}>users</code> collection.
+                    Deploy the included <code style={{ background: 'hsla(0, 80%, 60%, 0.12)', padding: '1px 5px', borderRadius: '4px' }}>firestore.rules</code> file:
                   </p>
                   <pre style={{
-                    background: '#1e293b', color: '#a5f3fc', padding: '12px 16px',
+                    background: 'var(--surface-3)', color: '#a3ecf5', padding: '12px 16px',
                     borderRadius: '8px', fontSize: '13px', overflowX: 'auto', margin: '0 0 16px'
                   }}>
 {`# Install Firebase CLI once (if not already installed):
@@ -471,12 +471,12 @@ firebase login
 firebase use --add          # pick your project (flightlog-82a3c)
 firebase deploy --only firestore`}
                   </pre>
-                  <p style={{ color: '#7f1d1d', fontSize: '12px', margin: 0 }}>
+                  <p style={{ color: '#e38282', fontSize: '12px', margin: 0 }}>
                     After deploying the rules, click Retry below.
                   </p>
                   <button onClick={fetchUsers} style={{
                     marginTop: '16px', padding: '8px 20px', borderRadius: '8px',
-                    background: '#dc2626', color: '#fff', border: 'none',
+                    background: '#db2424', color: '#fff', border: 'none',
                     cursor: 'pointer', fontWeight: '600', fontSize: '13px',
                     display: 'flex', alignItems: 'center', gap: '6px'
                   }}>
@@ -484,17 +484,17 @@ firebase deploy --only firestore`}
                   </button>
                 </div>
               ) : loading ? (
-                <div style={{ textAlign: 'center', padding: '60px', color: '#64748b' }}>
+                <div style={{ textAlign: 'center', padding: '60px', color: '#aab6c0' }}>
                   <Loader2 size={30} style={{ animation: 'spin 1s linear infinite' }} />
                   <p style={{ marginTop: '12px' }}>Loading users…</p>
                 </div>
               ) : filtered.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '60px', color: '#94a3b8' }}>
+                <div style={{ textAlign: 'center', padding: '60px', color: '#7d8a95' }}>
                   <User size={40} style={{ opacity: 0.3 }} />
                   <p style={{ marginTop: '12px' }}>No users found.</p>
                 </div>
               ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', background: 'var(--surface)', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
                   <thead>
                     <tr>
                       <th style={thStyle('email')} onClick={() => toggleSort('email')}>
@@ -523,8 +523,8 @@ firebase deploy --only firestore`}
                       return (
                         <React.Fragment key={u.uid}>
                           <tr style={{
-                            background: idx % 2 === 0 ? '#fff' : '#f8fafc',
-                            borderBottom: '1px solid #f1f5f9',
+                            background: idx % 2 === 0 ? '#10141a' : '#10141a',
+                            borderBottom: '1px solid var(--border)',
                             opacity: isActing ? 0.6 : 1,
                             transition: 'background 0.15s'
                           }}>
@@ -533,45 +533,45 @@ firebase deploy --only firestore`}
                               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                 <div style={{
                                   width: '34px', height: '34px', borderRadius: '50%',
-                                  background: u.isAdmin ? 'linear-gradient(135deg, #f59e0b, #d97706)' : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                                  background: u.isAdmin ? 'linear-gradient(135deg, #e69a1a, #c97616)' : 'linear-gradient(135deg, #3539e9, #6c35e9)',
                                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                                   color: '#fff', fontWeight: '700', fontSize: '13px', flexShrink: 0
                                 }}>
                                   {(u.email || '?')[0].toUpperCase()}
                                 </div>
                                 <div>
-                                  <div style={{ fontWeight: '600', fontSize: '13px', color: '#1e293b' }}>
+                                  <div style={{ fontWeight: '600', fontSize: '13px', color: '#e8eef2' }}>
                                     {u.email || '(no email)'}
-                                    {isSelf && <span style={{ marginLeft: '6px', fontSize: '10px', color: '#6366f1', fontWeight: '600' }}>YOU</span>}
+                                    {isSelf && <span style={{ marginLeft: '6px', fontSize: '10px', color: '#6063f1', fontWeight: '600' }}>YOU</span>}
                                   </div>
-                                  {u.nickname && <div style={{ fontSize: '11px', color: '#94a3b8' }}>{u.nickname}</div>}
+                                  {u.nickname && <div style={{ fontSize: '11px', color: '#7d8a95' }}>{u.nickname}</div>}
                                 </div>
                               </div>
                             </td>
 
                             {/* Joined */}
-                            <td style={{ padding: '12px', fontSize: '13px', color: '#475569', whiteSpace: 'nowrap' }}>
+                            <td style={{ padding: '12px', fontSize: '13px', color: '#e8eef2', whiteSpace: 'nowrap' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <Calendar size={12} color="#94a3b8" />
+                                <Calendar size={12} color="#7d8a95" />
                                 {fmtDate(u.createdAt)}
                               </div>
                             </td>
 
                             {/* Flights */}
-                            <td style={{ padding: '12px', fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>
+                            <td style={{ padding: '12px', fontSize: '13px', fontWeight: '600', color: '#e8eef2' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <Plane size={12} color="#6366f1" />
+                                <Plane size={12} color="#6063f1" />
                                 {fmt(u._stats.totalFlights)}
                               </div>
                             </td>
 
                             {/* Miles */}
-                            <td style={{ padding: '12px', fontSize: '13px', color: '#475569' }}>
+                            <td style={{ padding: '12px', fontSize: '13px', color: '#e8eef2' }}>
                               {fmt(Math.round(u._stats.totalMiles))}
                             </td>
 
                             {/* Countries */}
-                            <td style={{ padding: '12px', fontSize: '13px', color: '#475569' }}>
+                            <td style={{ padding: '12px', fontSize: '13px', color: '#e8eef2' }}>
                               {fmt(u._stats.uniqueCountries)}
                             </td>
 
@@ -579,10 +579,10 @@ firebase deploy --only firestore`}
                             <td style={{ padding: '12px' }}>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                 {u.blocked
-                                  ? pill('Blocked', { bg: '#fef2f2', text: '#dc2626', border: '#fecaca' })
-                                  : pill('Active', { bg: '#f0fdf4', text: '#16a34a', border: '#bbf7d0' })}
-                                {u.isAdmin && pill('Admin', { bg: '#fffbeb', text: '#d97706', border: '#fde68a' })}
-                                {u.contestOptIn && pill('Contest', { bg: '#eff6ff', text: '#2563eb', border: '#bfdbfe' })}
+                                  ? pill('Blocked', { bg: 'hsla(0, 80%, 60%, 0.12)', text: '#e76a6a', border: 'hsla(0, 75%, 55%, 0.35)' })
+                                  : pill('Active', { bg: 'hsla(138, 75%, 55%, 0.10)', text: '#78edc2', border: 'hsla(158, 75%, 55%, 0.35)' })}
+                                {u.isAdmin && pill('Admin', { bg: 'hsla(47, 75%, 55%, 0.10)', text: '#f7b76e', border: 'hsla(48, 75%, 55%, 0.35)' })}
+                                {u.contestOptIn && pill('Contest', { bg: 'hsla(190, 75%, 55%, 0.10)', text: '#60d8f0', border: 'hsla(190, 75%, 55%, 0.35)' })}
                               </div>
                             </td>
 
@@ -594,9 +594,9 @@ firebase deploy --only firestore`}
                                   onClick={() => setExpandedUser(expandedUser?.uid === u.uid ? null : u)}
                                   title="View details"
                                   style={{
-                                    padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0',
-                                    background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center',
-                                    gap: '4px', fontSize: '12px', color: '#475569'
+                                    padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border)',
+                                    background: 'var(--surface)', cursor: 'pointer', display: 'flex', alignItems: 'center',
+                                    gap: '4px', fontSize: '12px', color: '#e8eef2'
                                   }}
                                 >
                                   <BarChart3 size={13} />
@@ -611,12 +611,12 @@ firebase deploy --only firestore`}
                                     title={u.blocked ? 'Unblock user' : 'Block user'}
                                     style={{
                                       padding: '6px 10px', borderRadius: '6px', border: '1px solid',
-                                      borderColor: u.blocked ? '#bbf7d0' : '#fecaca',
-                                      background: u.blocked ? '#f0fdf4' : '#fff8f8',
+                                      borderColor: u.blocked ? 'hsla(158, 75%, 55%, 0.35)' : 'hsla(0, 75%, 55%, 0.35)',
+                                      background: u.blocked ? 'hsla(138, 75%, 55%, 0.10)' : '#10141a',
                                       cursor: isActing ? 'wait' : 'pointer',
                                       display: 'flex', alignItems: 'center', gap: '4px',
                                       fontSize: '12px',
-                                      color: u.blocked ? '#16a34a' : '#dc2626'
+                                      color: u.blocked ? '#78edc2' : '#e76a6a'
                                     }}
                                   >
                                     {u.blocked ? <CheckCircle size={13} /> : <Ban size={13} />}
@@ -632,12 +632,12 @@ firebase deploy --only firestore`}
                                     title={u.isAdmin ? 'Revoke admin' : 'Grant admin'}
                                     style={{
                                       padding: '6px 10px', borderRadius: '6px', border: '1px solid',
-                                      borderColor: u.isAdmin ? '#fde68a' : '#e2e8f0',
-                                      background: u.isAdmin ? '#fffbeb' : '#fff',
+                                      borderColor: u.isAdmin ? 'hsla(48, 75%, 55%, 0.35)' : '#232a33',
+                                      background: u.isAdmin ? 'hsla(47, 75%, 55%, 0.10)' : '#10141a',
                                       cursor: isActing ? 'wait' : 'pointer',
                                       display: 'flex', alignItems: 'center', gap: '4px',
                                       fontSize: '12px',
-                                      color: u.isAdmin ? '#d97706' : '#64748b'
+                                      color: u.isAdmin ? '#f7b76e' : '#aab6c0'
                                     }}
                                   >
                                     {u.isAdmin ? <ShieldOff size={13} /> : <Shield size={13} />}
@@ -652,10 +652,10 @@ firebase deploy --only firestore`}
                                     onClick={() => handleDelete(u.uid, u.email)}
                                     title="Delete user"
                                     style={{
-                                      padding: '6px 10px', borderRadius: '6px', border: '1px solid #fecaca',
-                                      background: '#fff8f8', cursor: isActing ? 'wait' : 'pointer',
+                                      padding: '6px 10px', borderRadius: '6px', border: '1px solid hsla(0, 75%, 55%, 0.35)',
+                                      background: 'var(--surface)', cursor: isActing ? 'wait' : 'pointer',
                                       display: 'flex', alignItems: 'center', gap: '4px',
-                                      fontSize: '12px', color: '#dc2626'
+                                      fontSize: '12px', color: '#e76a6a'
                                     }}
                                   >
                                     <Trash2 size={13} />
@@ -669,13 +669,13 @@ firebase deploy --only firestore`}
                           {/* Expanded detail row */}
                           {expandedUser?.uid === u.uid && (
                             <tr>
-                              <td colSpan={7} style={{ padding: 0, background: '#f8fafc' }}>
+                              <td colSpan={7} style={{ padding: 0, background: 'var(--surface)' }}>
                                 {/* The drawer rendered inline */}
                                 <div style={{ padding: '20px 28px', borderTop: '2px solid #6366f133' }}>
                                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px', flexWrap: 'wrap' }}>
                                     {/* Account info */}
                                     <div>
-                                      <h5 style={{ margin: '0 0 8px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>Account</h5>
+                                      <h5 style={{ margin: '0 0 8px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#aab6c0' }}>Account</h5>
                                       {[
                                         ['UID', u.uid.slice(0, 16) + '…'],
                                         ['Joined', fmtDate(u.createdAt)],
@@ -684,7 +684,7 @@ firebase deploy --only firestore`}
                                         ['Blocked', u.blocked ? `Yes (${fmtDate(u.blockedAt)})` : 'No'],
                                       ].map(([k, v]) => (
                                         <div key={k} style={{ display: 'flex', gap: '8px', fontSize: '12px', marginBottom: '4px' }}>
-                                          <span style={{ color: '#94a3b8', minWidth: '70px' }}>{k}</span>
+                                          <span style={{ color: '#7d8a95', minWidth: '70px' }}>{k}</span>
                                           <span style={{ fontWeight: '500' }}>{v}</span>
                                         </div>
                                       ))}
@@ -692,7 +692,7 @@ firebase deploy --only firestore`}
 
                                     {/* Stats */}
                                     <div>
-                                      <h5 style={{ margin: '0 0 8px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>Travel Stats</h5>
+                                      <h5 style={{ margin: '0 0 8px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#aab6c0' }}>Travel Stats</h5>
                                       {[
                                         ['Flights', fmt(u._stats.totalFlights)],
                                         ['Miles', fmt(u._stats.totalMiles)],
@@ -701,7 +701,7 @@ firebase deploy --only firestore`}
                                         ['CO₂ (kg)', fmt(u._stats.totalCO2)],
                                       ].map(([k, v]) => (
                                         <div key={k} style={{ display: 'flex', gap: '8px', fontSize: '12px', marginBottom: '4px' }}>
-                                          <span style={{ color: '#94a3b8', minWidth: '70px' }}>{k}</span>
+                                          <span style={{ color: '#7d8a95', minWidth: '70px' }}>{k}</span>
                                           <span style={{ fontWeight: '600' }}>{v}</span>
                                         </div>
                                       ))}
@@ -709,18 +709,18 @@ firebase deploy --only firestore`}
 
                                     {/* Recent flights */}
                                     <div>
-                                      <h5 style={{ margin: '0 0 8px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>Recent Flights ({(u.flights || []).length})</h5>
+                                      <h5 style={{ margin: '0 0 8px', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#aab6c0' }}>Recent Flights ({(u.flights || []).length})</h5>
                                       <div style={{ maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                         {(u.flights || []).length === 0 ? (
-                                          <span style={{ color: '#94a3b8', fontSize: '12px' }}>None</span>
+                                          <span style={{ color: '#7d8a95', fontSize: '12px' }}>None</span>
                                         ) : [...(u.flights || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 8).map((f, i) => (
-                                          <div key={f.id || i} style={{ fontSize: '11px', background: '#fff', borderRadius: '6px', padding: '5px 8px', border: '1px solid #e2e8f0' }}>
+                                          <div key={f.id || i} style={{ fontSize: '11px', background: 'var(--surface)', borderRadius: '6px', padding: '5px 8px', border: '1px solid var(--border)' }}>
                                             <span style={{ fontWeight: '600' }}>{f.origin}→{f.destination}</span>
-                                            <span style={{ color: '#94a3b8', marginLeft: '6px' }}>{fmtDate(f.date)}</span>
+                                            <span style={{ color: '#7d8a95', marginLeft: '6px' }}>{fmtDate(f.date)}</span>
                                           </div>
                                         ))}
                                         {(u.flights || []).length > 8 && (
-                                          <span style={{ fontSize: '11px', color: '#94a3b8' }}>…and {(u.flights || []).length - 8} more</span>
+                                          <span style={{ fontSize: '11px', color: '#7d8a95' }}>…and {(u.flights || []).length - 8} more</span>
                                         )}
                                       </div>
                                     </div>
@@ -753,7 +753,7 @@ firebase deploy --only firestore`}
       {toast && (
         <div role="status" data-admin-toast={toast.type} style={{
           position: 'fixed', bottom: '24px', right: '24px',
-          background: toast.type === 'error' ? '#ef4444' : '#10b981',
+          background: toast.type === 'error' ? '#db2424' : '#15c182',
           color: '#fff', padding: '12px 20px', borderRadius: '10px',
           fontSize: '13px', fontWeight: '600', zIndex: 99999,
           boxShadow: '0 4px 20px rgba(0,0,0,0.2)',

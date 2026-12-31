@@ -75,26 +75,26 @@ export const AIRLINE_ALLIANCES = {
 // Alliance styling configuration
 export const ALLIANCE_STYLES = {
   'Star Alliance': {
-    color: '#1e3a5f',
-    background: '#e8f4fd',
+    color: '#7dd3fc',
+    background: 'rgba(56, 189, 248, 0.12)',
     icon: '⭐',
     fullName: 'Star Alliance'
   },
   'SkyTeam': {
-    color: '#0f4c81',
-    background: '#e3f2fd',
+    color: '#a5b4fc',
+    background: 'rgba(129, 140, 248, 0.14)',
     icon: '🌐',
     fullName: 'SkyTeam'
   },
   'Oneworld': {
-    color: '#b91c1c',
-    background: '#fee2e2',
+    color: '#fca5a5',
+    background: 'rgba(248, 113, 113, 0.12)',
     icon: '🌍',
     fullName: 'Oneworld'
   },
   'Independent': {
-    color: '#6b7280',
-    background: '#f3f4f6',
+    color: '#aab6c0',
+    background: 'rgba(255, 255, 255, 0.06)',
     icon: '✈️',
     fullName: 'Independent'
   }

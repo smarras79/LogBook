@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { BarChart3, ChevronDown, ChevronUp, Settings, Plane, Globe, Map as MapIcon, Flag, MapPin, CloudRain, Moon, Users, DollarSign, CreditCard, Trophy, Mountain, Armchair } from 'lucide-react';
-import { statCard, statVal, statLbl } from '../styles/constants';
+import { BarChart3, ChevronDown, ChevronUp, Settings, Plane, Globe, Map as MapIcon, Flag, MapPin, CloudRain, Users, DollarSign, CreditCard, Trophy, Mountain, Armchair } from 'lucide-react';
+
 import { ALLIANCE_STYLES, ALLIANCE_MEMBERS_DISPLAY } from '../data/airlines';
 import { isAirlineMatch } from '../utils/airlines';
 
@@ -65,6 +65,18 @@ const groupFamiliesByManufacturer = (families) => {
     .map(([mfr, { total, families }]) => ({ manufacturer: mfr, total, families }));
 };
 
+
+// One statistic: small label, large number, optional line of detail.
+function Tile({ stat, icon, label, value, sub, title }) {
+  return (
+    <div className="card stat-tile" data-stat={stat} title={title || undefined}>
+      <div className="stat-label">{icon} {label}</div>
+      <div className="stat-value num" data-stat-value>{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
+    </div>
+  );
+}
+
 function StatsSection({
   flights, totalFlightLegs, totalMiles, totalPassengers,
   uniqueCountries, uniqueContinents, uniqueAirports,
@@ -113,29 +125,19 @@ function StatsSection({
   return (
     <>
       {/* Stats Dashboard */}
-      <div style={{ marginBottom: statsExpanded ? '40px' : '12px' }}>
+      <div style={{ marginBottom: '14px' }}>
         {/* Stats Header with collapse/settings */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: statsExpanded ? '20px' : '0',
-          padding: '12px 16px',
-          background: '#f8fafc',
-          borderRadius: '12px',
-          cursor: 'pointer'
-        }}>
+        <div className="section-head">
           <div
             style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}
             onClick={() => setStatsExpanded(!statsExpanded)}
           >
-            <BarChart3 size={20} color="#6366f1" />
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: '#334155' }}>
+            <h3>
+              {statsExpanded ? <ChevronDown size={16} /> : <ChevronUp size={16} style={{ transform: 'rotate(90deg)' }} />}
               Travel Statistics
             </h3>
-            {statsExpanded ? <ChevronUp size={18} color="#64748b" /> : <ChevronDown size={18} color="#64748b" />}
             {!statsExpanded && (
-              <span style={{ fontSize: '13px', color: '#64748b', marginLeft: '10px' }}>
+              <span style={{ fontSize: '13px', color: '#aab6c0', marginLeft: '10px' }}>
                 {totalFlightLegs} flights • {totalMiles.toLocaleString()} mi • {uniqueCountries.length} countries
               </span>
             )}
@@ -143,8 +145,8 @@ function StatsSection({
           <button
             onClick={(e) => { e.stopPropagation(); setShowStatsSettings(!showStatsSettings); }}
             style={{
-              background: showStatsSettings ? '#e0e7ff' : 'transparent',
-              border: '1px solid #e2e8f0',
+              background: showStatsSettings ? 'hsla(190, 75%, 55%, 0.10)' : 'transparent',
+              border: '1px solid var(--border)',
               borderRadius: '8px',
               padding: '6px 10px',
               cursor: 'pointer',
@@ -152,7 +154,7 @@ function StatsSection({
               alignItems: 'center',
               gap: '6px',
               fontSize: '12px',
-              color: '#64748b'
+              color: '#aab6c0'
             }}
             title="Customize visible stats"
           >
@@ -163,14 +165,14 @@ function StatsSection({
         {/* Stats Settings Panel */}
         {showStatsSettings && (
           <div style={{
-            background: '#fff',
-            border: '1px solid #e2e8f0',
+            background: 'var(--surface)',
+            border: '1px solid var(--border)',
             borderRadius: '12px',
             padding: '16px',
             marginBottom: '16px',
             boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
           }}>
-            <div style={{ fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '12px' }}>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: '#e8eef2', marginBottom: '12px' }}>
               Choose which stats to display:
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
@@ -195,11 +197,11 @@ function StatsSection({
                   alignItems: 'center',
                   gap: '6px',
                   padding: '6px 12px',
-                  background: visibleStats[key] ? '#e0e7ff' : '#f1f5f9',
+                  background: visibleStats[key] ? 'hsla(190, 75%, 55%, 0.10)' : '#10141a',
                   borderRadius: '20px',
                   cursor: 'pointer',
                   fontSize: '12px',
-                  color: visibleStats[key] ? '#4338ca' : '#64748b',
+                  color: visibleStats[key] ? '#7c74dc' : '#aab6c0',
                   transition: 'all 0.2s ease'
                 }}>
                   <input
@@ -217,162 +219,114 @@ function StatsSection({
 
         {/* Stats Cards */}
         {statsExpanded && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '16px' }}>
-            {visibleStats.flights && (
-              <div style={statCard}>
-                <Plane size={20}/>
-                <div style={statVal}>{totalFlightLegs}</div>
-                <div style={statLbl}>Total Flights</div>
-                {flights.length !== totalFlightLegs && (
-                  <div style={{ fontSize: '10px', color: '#888', marginTop: '4px' }}>({flights.length} trips)</div>
+          <div className="stats-row">
+            {(visibleStats.miles || visibleStats.moon || visibleStats.world) && (
+              <div className="card stat-hero" data-stat="miles">
+                {visibleStats.miles && (
+                  <>
+                    <div className="stat-label">Total Miles</div>
+                    <div className="stat-hero-value">
+                      <span className="headline-number num" data-stat-value>{totalMiles.toLocaleString()}</span>
+                      <small>mi</small>
+                    </div>
+                  </>
                 )}
-              </div>
-            )}
-            {visibleStats.miles && (
-              <div style={statCard}><Globe size={20}/><div style={statVal}>{totalMiles.toLocaleString()}</div><div style={statLbl}>Total Miles</div></div>
-            )}
-            {visibleStats.classMiles && milesByClass.length > 0 && (
-              <div data-stat="miles-by-class" style={{ ...statCard, gridColumn: 'span 2', textAlign: 'left', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ textAlign: 'center' }}>
-                  <Armchair size={20}/>
-                  <div style={{ ...statLbl, margin: '10px 0 12px' }}>Miles by Class</div>
-                </div>
-                <div style={{ display: 'grid', gap: '8px', flex: 1, alignContent: 'center' }}>
-                  {milesByClass.map(([name, miles]) => {
-                    const color = name === 'Economy' ? '#d97706' : name === 'Premium Economy' ? '#16a34a' : name === 'Business' ? '#2563eb' : '#ca8a04';
-                    const label = name === 'Economy' ? '🐔 Chicken' : name === 'Premium Economy' ? '💺 Premium Eco' : name === 'Business' ? '💼 Business' : '👑 First';
-                    const share = totalMiles > 0 ? Math.min(100, (miles / totalMiles) * 100) : 0;
-                    return (
-                      <div key={name}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}>
-                          <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
-                          <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>
-                            {miles.toLocaleString()} <span style={{ fontWeight: 'normal', color: '#888', fontSize: '11px' }}>mi · {share < 1 && share > 0 ? '<1' : Math.round(share)}%</span>
-                          </span>
-                        </div>
-                        <div style={{ height: '4px', background: '#eee', borderRadius: '2px', marginTop: '4px' }}>
-                          <div style={{ height: '100%', width: `${share}%`, background: color, borderRadius: '2px' }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-            {visibleStats.routes && (
-              <div style={statCard}><MapIcon size={20}/><div style={statVal}>{Object.keys(groupedFlights).length}</div><div style={statLbl}>Unique Routes</div></div>
-            )}
-            {visibleStats.countries && (
-              <div style={{...statCard, background: '#fef3c7', borderColor: '#f59e0b'}}>
-                <Flag size={20} color="#d97706"/>
-                <div style={{...statVal, color: '#b45309'}}>{uniqueCountries.length}</div>
-                <div style={statLbl}>Countries</div>
-                {uniqueCountries.length > 0 && (
-                  <div style={{ fontSize: '9px', color: '#92400e', marginTop: '4px', maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={uniqueCountries.join(', ')}>
-                    {uniqueCountries.slice(0, 3).join(', ')}{uniqueCountries.length > 3 ? '...' : ''}
+                {visibleStats.world && (
+                  <div className="stat-goal" title="Earth's circumference: 24,901 miles">
+                    <span>🌍 Around the World</span>
+                    <div className="track"><i style={{ width: `${Math.min(100, (totalMiles / 24901) * 100)}%` }} /></div>
+                    <b className="num">{(totalMiles / 24901).toFixed(2)}×</b>
+                  </div>
+                )}
+                {visibleStats.moon && (
+                  <div className="stat-goal" title="Distance to the Moon: 238,855 miles">
+                    <span>🌙 To the Moon</span>
+                    <div className="track"><i style={{ width: `${Math.min(100, (totalMiles / 238855) * 100)}%` }} /></div>
+                    <b className="num">{((totalMiles / 238855) * 100).toFixed(2)}%</b>
                   </div>
                 )}
               </div>
             )}
-            {visibleStats.continents && (
-              <div style={{...statCard, background: '#dbeafe', borderColor: '#3b82f6'}}>
-                <Globe size={20} color="#2563eb"/>
-                <div style={{...statVal, color: '#1d4ed8'}}>{uniqueContinents.length}</div>
-                <div style={statLbl}>Continents</div>
-                {uniqueContinents.length > 0 && (
-                  <div style={{ fontSize: '9px', color: '#1e40af', marginTop: '4px' }}>
-                    {uniqueContinents.join(', ')}
+            <div className="stat-tiles">
+              {visibleStats.flights && (
+                <Tile stat="flights" icon={<Plane size={14} />} label="Total Flights" value={totalFlightLegs}
+                  sub={flights.length !== totalFlightLegs ? `${flights.length} trips` : null} />
+              )}
+              {visibleStats.routes && (
+                <Tile stat="routes" icon={<MapIcon size={14} />} label="Unique Routes" value={Object.keys(groupedFlights).length} />
+              )}
+              {visibleStats.countries && (
+                <Tile stat="countries" icon={<Flag size={14} />} label="Countries" value={uniqueCountries.length}
+                  sub={uniqueCountries.length > 0 ? `${uniqueCountries.slice(0, 3).join(', ')}${uniqueCountries.length > 3 ? '…' : ''}` : null}
+                  title={uniqueCountries.join(', ')} />
+              )}
+              {visibleStats.continents && (
+                <Tile stat="continents" icon={<Globe size={14} />} label="Continents" value={uniqueContinents.length}
+                  sub={uniqueContinents.length > 0 ? uniqueContinents.join(', ') : null} title={uniqueContinents.join(', ')} />
+              )}
+              {visibleStats.classMiles && milesByClass.length > 0 && (
+                <div data-stat="miles-by-class" className="card stat-tile stat-tile-wide">
+                  <div className="stat-label"><Armchair size={14} /> Miles by Class</div>
+                  <div style={{ display: 'grid', gap: '7px', marginTop: '8px' }}>
+                    {milesByClass.map(([name, miles]) => {
+                      const label = name === 'Economy' ? '🐔 Chicken' : name === 'Premium Economy' ? '💺 Premium Eco' : name === 'Business' ? '💼 Business' : '👑 First';
+                      const share = totalMiles > 0 ? Math.min(100, (miles / totalMiles) * 100) : 0;
+                      return (
+                        <div key={name}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}>
+                            <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
+                            <span className="num" style={{ fontWeight: 650, whiteSpace: 'nowrap' }}>
+                              {miles.toLocaleString()} <span style={{ fontWeight: 'normal', color: 'var(--text-3)', fontSize: '11px' }}>mi · {share < 1 && share > 0 ? '<1' : Math.round(share)}%</span>
+                            </span>
+                          </div>
+                          <div className="track" style={{ height: '4px', marginTop: '4px' }}><i style={{ width: `${share}%` }} /></div>
+                        </div>
+                      );
+                    })}
                   </div>
-                )}
-              </div>
-            )}
-            {visibleStats.airports && (
-              <div style={{...statCard, background: '#f0fdf4', borderColor: '#22c55e'}}>
-                <MapPin size={20} color="#16a34a"/>
-                <div style={{...statVal, color: '#15803d'}}>{uniqueAirports.length}</div>
-                <div style={statLbl}>Airports</div>
-              </div>
-            )}
-            {visibleStats.co2 && (
-              <div style={statCard}><CloudRain size={20} color="#dc2626"/><div style={statVal}>{totalCarbonTons}</div><div style={statLbl}>Your CO₂ (tons)</div></div>
-            )}
-            {visibleStats.alliance && dominantAlliance && dominantAlliance !== 'Independent' && (
-              <div style={{
-                ...statCard,
-                background: ALLIANCE_STYLES[dominantAlliance].background,
-                borderColor: ALLIANCE_STYLES[dominantAlliance].color
-              }}>
-                <span style={{ fontSize: '20px' }}>{ALLIANCE_STYLES[dominantAlliance].icon}</span>
-                <div style={{...statVal, color: ALLIANCE_STYLES[dominantAlliance].color, fontSize: '18px'}}>{dominantAlliance}</div>
-                <div style={statLbl}>Top Alliance</div>
-              </div>
-            )}
-            {visibleStats.moon && (
-              <div style={{...statCard, background: '#eef2ff', borderColor: '#6366f1'}}>
-                <Moon size={20} color="#6366f1"/>
-                <div style={{...statVal, color: '#4f46e5'}}>{((totalMiles / 238855) * 100).toFixed(2)}%</div>
-                <div style={statLbl}>🌙 To the Moon</div>
-              </div>
-            )}
-            {visibleStats.world && (
-              <div style={{...statCard, background: '#ecfdf5', borderColor: '#10b981'}}>
-                <Globe size={20} color="#10b981"/>
-                <div style={{...statVal, color: '#059669'}}>{(totalMiles / 24901).toFixed(2)}×</div>
-                <div style={statLbl}>🌍 Around the World</div>
-              </div>
-            )}
-            {visibleStats.passengers && flights.length > 0 && (
-              <div style={{...statCard, background: '#fdf4ff', borderColor: '#c026d3'}}>
-                <Users size={20} color="#c026d3"/>
-                <div style={{...statVal, color: '#a21caf'}}>{totalPassengers.toLocaleString()}</div>
-                <div style={statLbl}>👥 Fellow Passengers</div>
-              </div>
-            )}
-            {visibleStats.money && paymentStats.totalMoneySpent > 0 && (
-              <div style={{...statCard, background: '#f0fdf4', borderColor: '#22c55e'}}>
-                <DollarSign size={20} color="#22c55e"/>
-                <div style={{...statVal, color: '#16a34a'}}>${paymentStats.totalMoneySpent.toLocaleString()}</div>
-                <div style={statLbl}>Money Spent</div>
-                <div style={{ fontSize: '10px', color: '#888', marginTop: '4px' }}>({paymentStats.moneyFlightCount} trip{paymentStats.moneyFlightCount > 1 ? 's' : ''})</div>
-              </div>
-            )}
-            {visibleStats.milesSpent && paymentStats.totalMilesSpent > 0 && (
-              <div style={{...statCard, background: '#eff6ff', borderColor: '#3b82f6'}}>
-                <CreditCard size={20} color="#3b82f6"/>
-                <div style={{...statVal, color: '#2563eb'}}>{paymentStats.totalMilesSpent.toLocaleString()}</div>
-                <div style={statLbl}>Miles Redeemed</div>
-                <div style={{ fontSize: '10px', color: '#888', marginTop: '4px' }}>({paymentStats.milesFlightCount} trip{paymentStats.milesFlightCount > 1 ? 's' : ''})</div>
-              </div>
-            )}
+                </div>
+              )}
+              {visibleStats.airports && (
+                <Tile stat="airports" icon={<MapPin size={14} />} label="Airports" value={uniqueAirports.length} />
+              )}
+              {visibleStats.co2 && (
+                <Tile stat="co2" icon={<CloudRain size={14} />} label="Your CO₂ (tons)" value={totalCarbonTons} />
+              )}
+              {visibleStats.alliance && dominantAlliance && dominantAlliance !== 'Independent' && (
+                <Tile stat="alliance" icon={<span>{ALLIANCE_STYLES[dominantAlliance].icon}</span>} label="Top Alliance"
+                  value={<span style={{ fontSize: '19px' }}>{dominantAlliance}</span>} />
+              )}
+              {visibleStats.passengers && flights.length > 0 && (
+                <Tile stat="passengers" icon={<Users size={14} />} label="Fellow Passengers" value={totalPassengers.toLocaleString()} sub="on your flights" />
+              )}
+              {visibleStats.money && paymentStats.totalMoneySpent > 0 && (
+                <Tile stat="money" icon={<DollarSign size={14} />} label="Money Spent" value={`$${paymentStats.totalMoneySpent.toLocaleString()}`}
+                  sub={`${paymentStats.moneyFlightCount} trip${paymentStats.moneyFlightCount > 1 ? 's' : ''}`} />
+              )}
+              {visibleStats.milesSpent && paymentStats.totalMilesSpent > 0 && (
+                <Tile stat="miles-redeemed" icon={<CreditCard size={14} />} label="Miles Redeemed" value={paymentStats.totalMilesSpent.toLocaleString()}
+                  sub={`${paymentStats.milesFlightCount} trip${paymentStats.milesFlightCount > 1 ? 's' : ''}`} />
+              )}
+            </div>
           </div>
         )}
       </div>
 
       {/* Detailed Charts Section */}
       {flights.length > 0 && (
-        <div style={{ marginBottom: chartsExpanded ? '40px' : '12px' }}>
+        <div style={{ marginBottom: '14px' }}>
           {/* Charts Header with collapse */}
           <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: chartsExpanded ? '20px' : '0',
-              padding: '12px 16px',
-              background: '#f8fafc',
-              borderRadius: '12px',
-              cursor: 'pointer'
-            }}
+            className="section-head" style={{ cursor: 'pointer' }}
             onClick={() => setChartsExpanded(!chartsExpanded)}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Trophy size={20} color="#f59e0b" />
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: '#334155' }}>
+              <h3>
+                {chartsExpanded ? <ChevronDown size={16} /> : <ChevronUp size={16} style={{ transform: 'rotate(90deg)' }} />}
                 Detailed Breakdown
               </h3>
-              {chartsExpanded ? <ChevronUp size={18} color="#64748b" /> : <ChevronDown size={18} color="#64748b" />}
               {!chartsExpanded && (
-                <span style={{ fontSize: '13px', color: '#64748b', marginLeft: '10px' }}>
+                <span style={{ fontSize: '13px', color: '#aab6c0', marginLeft: '10px' }}>
                   {topAirlines.length} airlines • {topAircraft.length} aircraft • {sortedAlliances.length} alliances
                 </span>
               )}
@@ -381,19 +335,19 @@ function StatsSection({
 
           {/* Charts Grid */}
           {chartsExpanded && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
+            <div className="breakdown">
               {/* Top Airlines Chart */}
               {topAirlines.length > 0 && (
-                <div style={{ background: '#f9f9f9', padding: '24px', borderRadius: '16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <h3 style={{ margin: 0 }}><Plane size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> {showAllAirlines ? 'All Airlines' : 'Top Airlines'}</h3>
                     {allAirlines && allAirlines.length > 5 && (
                       <button
                         onClick={() => setShowAllAirlines(!showAllAirlines)}
                         style={{
-                          background: showAllAirlines ? '#4285F4' : '#fff',
-                          color: showAllAirlines ? '#fff' : '#4285F4',
-                          border: '1px solid #4285F4',
+                          background: showAllAirlines ? '#35cbe9' : '#10141a',
+                          color: showAllAirlines ? '#fff' : '#5bdcf5',
+                          border: '1px solid hsla(190, 75%, 55%, 0.35)',
                           padding: '4px 10px',
                           borderRadius: '6px',
                           fontSize: '11px',
@@ -406,10 +360,10 @@ function StatsSection({
                     )}
                   </div>
                   {(showAllAirlines ? allAirlines : topAirlines).map(([name, count]) => (
-                    <div key={name} style={{ marginBottom: '15px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}><span>{name}</span><span>{count} flight{count > 1 ? 's' : ''}</span></div>
-                      <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
-                        <div style={{ height: '100%', background: '#4285F4', borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
+                    <div key={name} style={{ marginBottom: '9px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}><span>{name}</span><span>{count} flight{count > 1 ? 's' : ''}</span></div>
+                      <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                        <div style={{ height: '100%', background: '#35cbe9', borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
                       </div>
                     </div>
                   ))}
@@ -418,16 +372,16 @@ function StatsSection({
 
               {/* Top Aircraft Chart */}
               {groupedAircraft.length > 0 && (
-                <div style={{ background: '#f9f9f9', padding: '24px', borderRadius: '16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <h3 style={{ margin: 0 }}><BarChart3 size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> {showAllAircraft ? 'All Aircraft' : 'Top Aircraft'}</h3>
                     {groupedAircraft.length > 5 && (
                       <button
                         onClick={() => setShowAllAircraft(!showAllAircraft)}
                         style={{
-                          background: showAllAircraft ? '#f97316' : '#fff',
-                          color: showAllAircraft ? '#fff' : '#f97316',
-                          border: '1px solid #f97316',
+                          background: showAllAircraft ? '#e77628' : '#10141a',
+                          color: showAllAircraft ? '#fff' : '#f69a5a',
+                          border: '1px solid #e87c30',
                           padding: '4px 10px',
                           borderRadius: '6px',
                           fontSize: '11px',
@@ -442,12 +396,12 @@ function StatsSection({
 
                   {/* Default: flat top-5 family list */}
                   {!showAllAircraft && groupedAircraft.slice(0, 5).map(({ root, total }) => (
-                    <div key={root} style={{ marginBottom: '12px' }}>
+                    <div key={root} style={{ marginBottom: '9px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
                         <span>{shortName(root)}</span><span>{total} flight{total !== 1 ? 's' : ''}</span>
                       </div>
-                      <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
-                        <div style={{ height: '100%', background: '#f97316', borderRadius: '4px', width: `${Math.min(100, (total/flights.length)*100 || 0)}%` }} />
+                      <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                        <div style={{ height: '100%', background: '#e77628', borderRadius: '4px', width: `${Math.min(100, (total/flights.length)*100 || 0)}%` }} />
                       </div>
                     </div>
                   ))}
@@ -456,12 +410,12 @@ function StatsSection({
                   {showAllAircraft && aircraftByMfr.map(({ manufacturer, total: mfrTotal, families }) => (
                     <div key={manufacturer} style={{ marginBottom: '20px' }}>
                       {/* Manufacturer header */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '700', color: '#1f2937', marginBottom: '5px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '700', color: '#e8eef2', marginBottom: '5px' }}>
                         <span>{manufacturer}</span>
                         <span style={{ fontWeight: '600' }}>{mfrTotal} flight{mfrTotal !== 1 ? 's' : ''}</span>
                       </div>
-                      <div style={{ height: '8px', background: '#eee', borderRadius: '4px', marginBottom: '12px' }}>
-                        <div style={{ height: '100%', background: '#ea580c', borderRadius: '4px', width: `${Math.min(100, (mfrTotal/flights.length)*100 || 0)}%` }} />
+                      <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px', marginBottom: '12px' }}>
+                        <div style={{ height: '100%', background: '#dd5c19', borderRadius: '4px', width: `${Math.min(100, (mfrTotal/flights.length)*100 || 0)}%` }} />
                       </div>
 
                       {/* Families within manufacturer */}
@@ -474,8 +428,8 @@ function StatsSection({
                               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
                                 <span>{shortName(name)}</span><span>{count} flight{count !== 1 ? 's' : ''}</span>
                               </div>
-                              <div style={{ height: '6px', background: '#eee', borderRadius: '3px' }}>
-                                <div style={{ height: '100%', background: '#f97316', borderRadius: '3px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
+                              <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                                <div style={{ height: '100%', background: '#e77628', borderRadius: '3px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
                               </div>
                             </div>
                           );
@@ -486,19 +440,19 @@ function StatsSection({
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
                               <span>{shortName(root)}</span><span>{fTotal} flight{fTotal !== 1 ? 's' : ''}</span>
                             </div>
-                            <div style={{ height: '6px', background: '#eee', borderRadius: '3px', marginBottom: '8px' }}>
-                              <div style={{ height: '100%', background: '#f97316', borderRadius: '3px', width: `${Math.min(100, (fTotal/flights.length)*100 || 0)}%` }} />
+                            <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px', marginBottom: '8px' }}>
+                              <div style={{ height: '100%', background: '#e77628', borderRadius: '3px', width: `${Math.min(100, (fTotal/flights.length)*100 || 0)}%` }} />
                             </div>
                             {/* Variants */}
                             {variants.map(([vName, vCount]) => (
                               <div key={vName} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', paddingLeft: '12px' }}>
-                                <span style={{ color: '#ccc', fontSize: '11px', flexShrink: 0 }}>└</span>
+                                <span style={{ color: '#7d8a95', fontSize: '11px', flexShrink: 0 }}>└</span>
                                 <div style={{ flex: 1 }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#555', marginBottom: '3px' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#e8eef2', marginBottom: '3px' }}>
                                     <span>{shortName(vName)}</span><span>{vCount} flight{vCount !== 1 ? 's' : ''}</span>
                                   </div>
-                                  <div style={{ height: '4px', background: '#eee', borderRadius: '2px' }}>
-                                    <div style={{ height: '100%', background: '#fdba74', borderRadius: '2px', width: `${Math.min(100, (vCount/flights.length)*100 || 0)}%` }} />
+                                  <div style={{ height: '3px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                                    <div style={{ height: '100%', background: 'hsla(30, 75%, 55%, 0.20)', borderRadius: '2px', width: `${Math.min(100, (vCount/flights.length)*100 || 0)}%` }} />
                                   </div>
                                 </div>
                               </div>
@@ -513,24 +467,24 @@ function StatsSection({
 
               {/* Class of Service Chart */}
               {sortedClasses.length > 0 && (
-                <div style={{ background: '#f9f9f9', padding: '24px', borderRadius: '16px' }}>
+                <div>
                   <h3 style={{ marginTop: 0 }}><Trophy size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Class of Service</h3>
                   {sortedClasses.map(([name, count]) => {
-                    const barColor = name === 'Economy' ? '#d97706' :
-                                     name === 'Premium Economy' ? '#16a34a' :
-                                     name === 'Business' ? '#2563eb' :
-                                     '#ca8a04'; /* First - gold */
+                    const barColor = name === 'Economy' ? '#f7b76e' :
+                                     name === 'Premium Economy' ? '#78edc2' :
+                                     name === 'Business' ? '#60d8f0' :
+                                     '#f7cb6e'; /* First - gold */
                     const displayName = name === 'Economy' ? '🐔 Chicken class' :
                                         name === 'Premium Economy' ? '💺 Premium Economy' :
                                         name === 'Business' ? '💼 Business' :
                                         '👑 First';
                     return (
-                      <div key={name} style={{ marginBottom: '15px' }}>
+                      <div key={name} style={{ marginBottom: '9px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}>
                           <span>{displayName}</span>
                           <span>{count} flight{count > 1 ? 's' : ''}</span>
                         </div>
-                        <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
+                        <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
                           <div style={{ height: '100%', background: barColor, borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
                         </div>
                       </div>
@@ -541,7 +495,7 @@ function StatsSection({
 
               {/* Alliance Breakdown Chart */}
               {sortedAlliances.length > 0 && (
-                <div style={{ background: '#f9f9f9', padding: '24px', borderRadius: '16px' }}>
+                <div className="breakdown-wide">
                   <h3 style={{ marginTop: 0 }}><Users size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Airline Alliances</h3>
                   {sortedAlliances.map(([alliance, count]) => {
                     const style = ALLIANCE_STYLES[alliance] || ALLIANCE_STYLES['Independent'];
@@ -551,7 +505,7 @@ function StatsSection({
                     const hasDropdown = alliance !== 'Independent' && members.length > 0;
 
                     return (
-                      <div key={alliance} style={{ marginBottom: '15px', position: 'relative' }}>
+                      <div key={alliance} style={{ marginBottom: '9px', position: 'relative' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}>
                           <span
                             onClick={(e) => {
@@ -578,7 +532,7 @@ function StatsSection({
                             {hasDropdown && (
                               <span style={{
                                 fontSize: '10px',
-                                color: '#888',
+                                color: '#7d8a95',
                                 transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.2s ease'
                               }}>▼</span>
@@ -586,7 +540,7 @@ function StatsSection({
                     </span>
                     <span>{count} flights ({Math.round((count/totalFlightsWithAirlines)*100)}%)</span>
                   </div>
-                  <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
+                  <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
                     <div style={{
                       height: '100%',
                       background: style.color,
@@ -603,7 +557,7 @@ function StatsSection({
                         top: '100%',
                         left: '0',
                         marginTop: '8px',
-                        background: '#fff',
+                        background: 'var(--surface)',
                         borderRadius: '12px',
                         boxShadow: '0 10px 40px rgba(0,0,0,0.15)',
                         border: `1px solid ${style.color}20`,
@@ -616,7 +570,7 @@ function StatsSection({
                     >
                       <div style={{
                         padding: '14px 18px',
-                        borderBottom: '1px solid #eee',
+                        borderBottom: '1px solid var(--border)',
                         background: style.background,
                         borderRadius: '12px 12px 0 0',
                         position: 'sticky',
@@ -633,7 +587,7 @@ function StatsSection({
                           <span>{style.icon}</span>
                           {alliance}
                         </div>
-                        <div style={{ fontSize: '12px', color: '#666', marginTop: '4px' }}>
+                        <div style={{ fontSize: '12px', color: '#aab6c0', marginTop: '4px' }}>
                           {members.length} member airlines worldwide
                         </div>
                       </div>
@@ -657,7 +611,7 @@ function StatsSection({
                               style={{
                                 padding: '10px 18px',
                                 fontSize: '13px',
-                                color: hasFlown ? style.color : '#555',
+                                color: hasFlown ? style.color : '#e8eef2',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '10px',
@@ -666,7 +620,7 @@ function StatsSection({
                                 borderLeft: hasFlown ? `3px solid ${style.color}` : '3px solid transparent'
                               }}
                             >
-                              <span style={{ color: hasFlown ? style.color : '#999' }}>✈</span>
+                              <span style={{ color: hasFlown ? style.color : '#7d8a95' }}>✈</span>
                               {member}
                               {hasFlown && (
                                 <span style={{
@@ -706,16 +660,16 @@ function StatsSection({
         )}
 
               {/* Top Landmarks Chart */}
-              <div style={{ background: '#f9f9f9', padding: '24px', borderRadius: '16px' }}>
+              <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                   <h3 style={{ margin: 0 }}><Mountain size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> {showAllLandmarks ? 'All Landmarks' : 'Top Landmarks'}</h3>
                   {allFeatures && allFeatures.length > 5 && (
                     <button
                       onClick={() => setShowAllLandmarks(!showAllLandmarks)}
                       style={{
-                        background: showAllLandmarks ? '#008080' : '#fff',
-                        color: showAllLandmarks ? '#fff' : '#008080',
-                        border: '1px solid #008080',
+                        background: showAllLandmarks ? '#165a5a' : '#10141a',
+                        color: showAllLandmarks ? '#fff' : '#6ef7f7',
+                        border: '1px solid #30e8e8',
                         padding: '4px 10px',
                         borderRadius: '6px',
                         fontSize: '11px',
@@ -727,11 +681,11 @@ function StatsSection({
                     </button>
                   )}
                 </div>
-                {topFeatures.length === 0 ? <p style={{color:'#666', fontSize:'13px'}}>No landmarks detected yet.</p> : (showAllLandmarks ? allFeatures : topFeatures).map(([name, count]) => (
-                  <div key={name} style={{ marginBottom: '15px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}><span>{name}</span><span>{count} times</span></div>
-                    <div style={{ height: '8px', background: '#eee', borderRadius: '4px' }}>
-                      <div style={{ height: '100%', background: '#008080', borderRadius: '4px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
+                {topFeatures.length === 0 ? <p style={{color:'#aab6c0', fontSize:'13px'}}>No landmarks detected yet.</p> : (showAllLandmarks ? allFeatures : topFeatures).map(([name, count]) => (
+                  <div key={name} style={{ marginBottom: '9px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}><span>{name}</span><span>{count} times</span></div>
+                    <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                      <div style={{ height: '100%', background: '#165a5a', borderRadius: '4px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
                     </div>
                   </div>
                 ))}
@@ -739,35 +693,35 @@ function StatsSection({
 
               {/* Carbon Footprint Breakdown */}
               {totalCarbonKg > 0 && (
-                <div style={{ background: '#fef2f2', padding: '24px', borderRadius: '16px' }}>
-                  <h3 style={{ marginTop: 0, color: '#991b1b' }}><CloudRain size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Your Carbon Footprint</h3>
+                <div className="breakdown-wide breakdown-carbon">
+                  <h3 style={{ marginTop: 0, color: '#e87d7d' }}><CloudRain size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Your Carbon Footprint</h3>
 
                   {/* Personal vs Total Flight comparison */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
-                    <div style={{ padding: '12px', background: '#fff', borderRadius: '8px', textAlign: 'center' }}>
-                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#dc2626' }}>{totalCarbonTons}t</div>
-                      <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>Your emissions</div>
+                    <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', textAlign: 'center' }}>
+                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#e76a6a' }}>{totalCarbonTons}t</div>
+                      <div style={{ fontSize: '11px', color: '#aab6c0', marginTop: '4px' }}>Your emissions</div>
                     </div>
-                    <div style={{ padding: '12px', background: '#fff', borderRadius: '8px', textAlign: 'center' }}>
-                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#9ca3af' }}>{totalFlightCarbonTons}t</div>
-                      <div style={{ fontSize: '11px', color: '#666', marginTop: '4px' }}>Total flights' emissions</div>
+                    <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', textAlign: 'center' }}>
+                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#7d8a95' }}>{totalFlightCarbonTons}t</div>
+                      <div style={{ fontSize: '11px', color: '#aab6c0', marginTop: '4px' }}>Total flights' emissions</div>
                     </div>
                   </div>
 
             {/* Driving comparison */}
-            <div style={{ padding: '12px', background: '#fff', borderRadius: '8px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '12px', color: '#666', marginBottom: '8px' }}>🚗 If you drove {totalMiles.toLocaleString()} miles instead:</div>
+            <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', marginBottom: '12px' }}>
+              <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '8px' }}>🚗 If you drove {totalMiles.toLocaleString()} miles instead:</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#059669' }}>{(totalMiles * 0.21 / 1000).toFixed(2)}t</span>
-                  <span style={{ fontSize: '12px', color: '#666', marginLeft: '8px' }}>CO₂ by car</span>
+                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#6ef7c5' }}>{(totalMiles * 0.21 / 1000).toFixed(2)}t</span>
+                  <span style={{ fontSize: '12px', color: '#aab6c0', marginLeft: '8px' }}>CO₂ by car</span>
                 </div>
                 <div style={{
                   fontSize: '12px',
                   padding: '4px 8px',
                   borderRadius: '12px',
-                  background: totalCarbonKg < (totalMiles * 0.21) ? '#dcfce7' : '#fef3c7',
-                  color: totalCarbonKg < (totalMiles * 0.21) ? '#166534' : '#854d0e'
+                  background: totalCarbonKg < (totalMiles * 0.21) ? 'hsla(158, 75%, 55%, 0.10)' : 'hsla(47, 75%, 55%, 0.10)',
+                  color: totalCarbonKg < (totalMiles * 0.21) ? '#81e4c0' : '#f0b675'
                 }}>
                   {totalCarbonKg < (totalMiles * 0.21)
                     ? `✈️ Flying saved ${((totalMiles * 0.21 - totalCarbonKg) / 1000).toFixed(2)}t`
@@ -778,31 +732,31 @@ function StatsSection({
             </div>
 
             {/* Train comparison - ~0.041 kg CO2 per passenger-mile for average train */}
-            <div style={{ padding: '12px', background: '#fff', borderRadius: '8px', marginBottom: '16px' }}>
-              <div style={{ fontSize: '12px', color: '#666', marginBottom: '8px' }}>🚂 If you took trains for {totalMiles.toLocaleString()} miles instead:</div>
+            <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', marginBottom: '16px' }}>
+              <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '8px' }}>🚂 If you took trains for {totalMiles.toLocaleString()} miles instead:</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#0891b2' }}>{(totalMiles * 0.041 / 1000).toFixed(2)}t</span>
-                  <span style={{ fontSize: '12px', color: '#666', marginLeft: '8px' }}>CO₂ by train</span>
+                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#6eddf7' }}>{(totalMiles * 0.041 / 1000).toFixed(2)}t</span>
+                  <span style={{ fontSize: '12px', color: '#aab6c0', marginLeft: '8px' }}>CO₂ by train</span>
                 </div>
                 <div style={{
                   fontSize: '12px',
                   padding: '4px 8px',
                   borderRadius: '12px',
-                  background: '#fef3c7',
-                  color: '#854d0e'
+                  background: 'hsla(47, 75%, 55%, 0.10)',
+                  color: '#f0b675'
                 }}>
                   🚂 Train would save {((totalCarbonKg - totalMiles * 0.041) / 1000).toFixed(2)}t ({Math.round((1 - (totalMiles * 0.041) / totalCarbonKg) * 100)}% less)
                 </div>
               </div>
             </div>
 
-            <div style={{ fontSize: '12px', color: '#666', marginBottom: '12px' }}>Your breakdown by class:</div>
+            <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '12px' }}>Your breakdown by class:</div>
             {sortedCarbonByClass.map(([name, carbonKg]) => {
-              const barColor = name === 'Economy' ? '#d97706' :
-                               name === 'Premium Economy' ? '#16a34a' :
-                               name === 'Business' ? '#2563eb' :
-                               '#ca8a04';
+              const barColor = name === 'Economy' ? '#f7b76e' :
+                               name === 'Premium Economy' ? '#78edc2' :
+                               name === 'Business' ? '#60d8f0' :
+                               '#f7cb6e';
               const displayName = name === 'Economy' ? '🐔 Chicken' :
                                   name === 'Premium Economy' ? '💺 Prem Eco' :
                                   name === 'Business' ? '💼 Business' :
@@ -813,15 +767,15 @@ function StatsSection({
                     <span>{displayName}</span>
                     <span>{(carbonKg / 1000).toFixed(2)}t ({Math.round(carbonKg / totalCarbonKg * 100)}%)</span>
                   </div>
-                  <div style={{ height: '6px', background: '#fecaca', borderRadius: '3px' }}>
+                  <div style={{ height: '6px', background: 'hsla(0, 80%, 60%, 0.12)', borderRadius: '3px' }}>
                     <div style={{ height: '100%', background: barColor, borderRadius: '3px', width: `${Math.min(100, (carbonKg/totalCarbonKg)*100 || 0)}%` }} />
                   </div>
                 </div>
               );
             })}
-                  <div style={{ fontSize: '11px', color: '#888', marginTop: '16px', borderTop: '1px solid #fecaca', paddingTop: '12px' }}>
+                  <div style={{ fontSize: '11px', color: '#7d8a95', marginTop: '16px', borderTop: '1px solid hsla(0, 75%, 55%, 0.35)', paddingTop: '12px' }}>
                     💡 Your share: ~{((totalCarbonKg / totalFlightCarbonKg) * 100).toFixed(1)}% of total aircraft emissions. Premium classes have larger footprints due to increased seat space.<br/>
-                    <span style={{ color: '#aaa' }}>Rates: 0.14 kg CO₂/mi (flying), 0.21 kg CO₂/mi (driving), 0.041 kg CO₂/mi (train avg).</span>
+                    <span style={{ color: '#7d8a95' }}>Rates: 0.14 kg CO₂/mi (flying), 0.21 kg CO₂/mi (driving), 0.041 kg CO₂/mi (train avg).</span>
                   </div>
                 </div>
               )}

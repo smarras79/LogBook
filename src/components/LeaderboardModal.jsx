@@ -31,14 +31,14 @@ const LeaderboardModal = ({
           alignItems: 'center',
           marginBottom: '20px',
           paddingBottom: '15px',
-          borderBottom: '1px solid #eee'
+          borderBottom: '1px solid var(--border)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <div style={{
               width: '40px',
               height: '40px',
               borderRadius: '10px',
-              background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+              background: 'linear-gradient(135deg, #e69a1a 0%, #c97616 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center'
@@ -47,7 +47,7 @@ const LeaderboardModal = ({
             </div>
             <div>
               <h2 style={{ margin: 0, fontSize: '20px' }}>Global Leaderboard</h2>
-              <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#888' }}>
+              <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#7d8a95' }}>
                 {leaderboardData.length} explorer{leaderboardData.length !== 1 ? 's' : ''} competing
               </p>
             </div>
@@ -62,7 +62,7 @@ const LeaderboardModal = ({
             alignItems: 'center',
             justifyContent: 'center',
             padding: '60px 20px',
-            color: '#888'
+            color: '#7d8a95'
           }}>
             <Loader2 className="animate-spin" size={32} style={{ marginBottom: '12px' }} />
             <span>Loading leaderboard...</span>
@@ -71,11 +71,11 @@ const LeaderboardModal = ({
           <div style={{
             textAlign: 'center',
             padding: '60px 20px',
-            color: '#666'
+            color: '#aab6c0'
           }}>
-            <Users size={48} style={{ marginBottom: '16px', color: '#ccc' }} />
+            <Users size={48} style={{ marginBottom: '16px', color: '#7d8a95' }} />
             <h3 style={{ margin: '0 0 8px 0' }}>No competitors yet</h3>
-            <p style={{ fontSize: '14px', color: '#888', margin: 0 }}>
+            <p style={{ fontSize: '14px', color: '#7d8a95', margin: 0 }}>
               Be the first to opt in and claim the top spot!
             </p>
           </div>
@@ -95,19 +95,19 @@ const LeaderboardModal = ({
               flexWrap: 'wrap',
               alignItems: 'center'
             }}>
-              <span style={{ fontSize: '12px', color: '#64748b', marginRight: '4px' }}>Sort by:</span>
+              <span style={{ fontSize: '12px', color: '#aab6c0', marginRight: '4px' }}>Sort by:</span>
               {[
-                { key: 'miles', label: '✈️ Miles', color: '#f59e0b' },
-                { key: 'flights', label: '🛫 Flights', color: '#3b82f6' },
-                { key: 'countries', label: '🌍 Countries', color: '#10b981' },
-                { key: 'co2', label: '🌱 CO₂ (Low)', color: '#059669' }
+                { key: 'miles', label: '✈️ Miles', color: '#f6bc5a' },
+                { key: 'flights', label: '🛫 Flights', color: '#5adcf6' },
+                { key: 'countries', label: '🌍 Countries', color: '#72f3c4' },
+                { key: 'co2', label: '🌱 CO₂ (Low)', color: '#6ef7c5' }
               ].map(({ key, label, color }) => (
                 <button
                   key={key}
                   onClick={() => setLeaderboardSortBy(key)}
                   style={{
-                    background: leaderboardSortBy === key ? color : '#f1f5f9',
-                    color: leaderboardSortBy === key ? '#fff' : '#64748b',
+                    background: leaderboardSortBy === key ? color : '#e8eef2',
+                    color: leaderboardSortBy === key ? '#fff' : '#aab6c0',
                     border: 'none',
                     padding: '6px 12px',
                     borderRadius: '8px',
@@ -132,10 +132,10 @@ const LeaderboardModal = ({
             }}>
               <thead>
                 <tr style={{
-                  background: '#f8fafc',
+                  background: 'var(--surface)',
                   fontSize: '10px',
                   fontWeight: '600',
-                  color: '#64748b',
+                  color: '#aab6c0',
                   textTransform: 'uppercase'
                 }}>
                   <th style={{ padding: '10px 10px', textAlign: 'center', borderRadius: '8px 0 0 8px', width: '50px' }}>#</th>
@@ -145,7 +145,7 @@ const LeaderboardModal = ({
                       padding: '10px 10px',
                       textAlign: 'right',
                       width: '90px',
-                      background: leaderboardSortBy === 'miles' ? '#fef3c7' : 'transparent',
+                      background: leaderboardSortBy === 'miles' ? 'hsla(47, 75%, 55%, 0.10)' : 'transparent',
                       cursor: 'pointer'
                     }}
                     onClick={() => setLeaderboardSortBy('miles')}
@@ -157,7 +157,7 @@ const LeaderboardModal = ({
                       padding: '10px 10px',
                       textAlign: 'right',
                       width: '70px',
-                      background: leaderboardSortBy === 'flights' ? '#dbeafe' : 'transparent',
+                      background: leaderboardSortBy === 'flights' ? 'hsla(190, 75%, 55%, 0.10)' : 'transparent',
                       cursor: 'pointer'
                     }}
                     onClick={() => setLeaderboardSortBy('flights')}
@@ -169,7 +169,7 @@ const LeaderboardModal = ({
                       padding: '10px 10px',
                       textAlign: 'right',
                       width: '80px',
-                      background: leaderboardSortBy === 'countries' ? '#dcfce7' : 'transparent',
+                      background: leaderboardSortBy === 'countries' ? 'hsla(158, 75%, 55%, 0.10)' : 'transparent',
                       cursor: 'pointer'
                     }}
                     onClick={() => setLeaderboardSortBy('countries')}
@@ -182,7 +182,7 @@ const LeaderboardModal = ({
                       textAlign: 'right',
                       borderRadius: '0 8px 8px 0',
                       width: '75px',
-                      background: leaderboardSortBy === 'co2' ? '#ecfdf5' : 'transparent',
+                      background: leaderboardSortBy === 'co2' ? 'hsla(158, 75%, 55%, 0.10)' : 'transparent',
                       cursor: 'pointer'
                     }}
                     onClick={() => setLeaderboardSortBy('co2')}
@@ -196,15 +196,15 @@ const LeaderboardModal = ({
                 {getSortedLeaderboard().map((entry, index) => {
                   const rank = index + 1;
                   const isTop3 = rank <= 3;
-                  const medalColors = ['#fbbf24', '#9ca3af', '#cd7f32'];
+                  const medalColors = ['#e9b635', '#1e242c', '#cd7f32'];
 
                   return (
                     <tr
                       key={entry.id}
                       style={{
                         background: entry.isCurrentUser
-                          ? 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)'
-                          : isTop3 ? '#fffbeb' : '#fff',
+                          ? 'linear-gradient(135deg, hsla(158, 75%, 55%, 0.10) 0%, hsla(158, 75%, 55%, 0.10) 100%)'
+                          : isTop3 ? 'hsla(47, 75%, 55%, 0.10)' : '#10141a',
                         boxShadow: entry.isCurrentUser
                           ? 'inset 0 0 0 2px #10b981'
                           : isTop3 ? 'inset 0 0 0 1px #fde68a' : 'inset 0 0 0 1px #f1f5f9',
@@ -235,7 +235,7 @@ const LeaderboardModal = ({
                         ) : (
                           <span style={{
                             fontWeight: '600',
-                            color: '#64748b',
+                            color: '#aab6c0',
                             fontSize: '13px'
                           }}>
                             {rank}
@@ -249,11 +249,11 @@ const LeaderboardModal = ({
                             width: '28px',
                             height: '28px',
                             borderRadius: '50%',
-                            background: entry.isCurrentUser ? '#10b981' : '#e2e8f0',
+                            background: entry.isCurrentUser ? '#15c182' : '#161b22',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            color: entry.isCurrentUser ? '#fff' : '#64748b',
+                            color: entry.isCurrentUser ? '#fff' : '#aab6c0',
                             fontWeight: '600',
                             fontSize: '12px',
                             flexShrink: 0
@@ -263,7 +263,7 @@ const LeaderboardModal = ({
                           <div style={{
                             fontWeight: '600',
                             fontSize: '13px',
-                            color: entry.isCurrentUser ? '#059669' : '#1e293b',
+                            color: entry.isCurrentUser ? '#6ef7c5' : '#e8eef2',
                             display: 'flex',
                             alignItems: 'center',
                             gap: '4px',
@@ -280,7 +280,7 @@ const LeaderboardModal = ({
                             {entry.isCurrentUser && (
                               <span style={{
                                 fontSize: '9px',
-                                background: '#10b981',
+                                background: '#15c182',
                                 color: '#fff',
                                 padding: '2px 5px',
                                 borderRadius: '4px',
@@ -298,8 +298,8 @@ const LeaderboardModal = ({
                         textAlign: 'right',
                         fontWeight: leaderboardSortBy === 'miles' ? '700' : '600',
                         fontSize: '13px',
-                        color: leaderboardSortBy === 'miles' ? '#b45309' : '#1e293b',
-                        background: leaderboardSortBy === 'miles' ? 'rgba(254, 243, 199, 0.5)' : 'transparent',
+                        color: leaderboardSortBy === 'miles' ? '#f7a96e' : '#e8eef2',
+                        background: leaderboardSortBy === 'miles' ? 'hsla(40, 75%, 55%, 0.12)' : 'transparent',
                         fontVariantNumeric: 'tabular-nums'
                       }}>
                         {(entry.totalMiles || 0).toLocaleString()}
@@ -310,8 +310,8 @@ const LeaderboardModal = ({
                         textAlign: 'right',
                         fontWeight: leaderboardSortBy === 'flights' ? '700' : '500',
                         fontSize: '13px',
-                        color: leaderboardSortBy === 'flights' ? '#1e40af' : '#64748b',
-                        background: leaderboardSortBy === 'flights' ? 'rgba(219, 234, 254, 0.5)' : 'transparent',
+                        color: leaderboardSortBy === 'flights' ? '#7cd7e9' : '#aab6c0',
+                        background: leaderboardSortBy === 'flights' ? 'hsla(190, 75%, 55%, 0.12)' : 'transparent',
                         fontVariantNumeric: 'tabular-nums'
                       }}>
                         {entry.totalFlights || 0}
@@ -322,8 +322,8 @@ const LeaderboardModal = ({
                         textAlign: 'right',
                         fontWeight: leaderboardSortBy === 'countries' ? '700' : '500',
                         fontSize: '13px',
-                        color: leaderboardSortBy === 'countries' ? '#166534' : '#64748b',
-                        background: leaderboardSortBy === 'countries' ? 'rgba(220, 252, 231, 0.5)' : 'transparent',
+                        color: leaderboardSortBy === 'countries' ? '#81e4c0' : '#aab6c0',
+                        background: leaderboardSortBy === 'countries' ? 'hsla(158, 75%, 55%, 0.12)' : 'transparent',
                         fontVariantNumeric: 'tabular-nums'
                       }}>
                         {entry.uniqueCountries || 0}
@@ -334,8 +334,8 @@ const LeaderboardModal = ({
                         textAlign: 'right',
                         fontWeight: leaderboardSortBy === 'co2' ? '700' : '500',
                         fontSize: '12px',
-                        color: leaderboardSortBy === 'co2' ? '#047857' : '#64748b',
-                        background: leaderboardSortBy === 'co2' ? 'rgba(236, 253, 245, 0.5)' : 'transparent',
+                        color: leaderboardSortBy === 'co2' ? '#6ef7c5' : '#aab6c0',
+                        background: leaderboardSortBy === 'co2' ? 'hsla(158, 75%, 55%, 0.10)' : 'transparent',
                         borderRadius: '0 10px 10px 0',
                         fontVariantNumeric: 'tabular-nums'
                       }}>
@@ -354,10 +354,10 @@ const LeaderboardModal = ({
           <div style={{
             marginTop: '20px',
             paddingTop: '20px',
-            borderTop: '1px solid #eee',
+            borderTop: '1px solid var(--border)',
             textAlign: 'center'
           }}>
-            <p style={{ fontSize: '14px', color: '#64748b', margin: '0 0 12px 0' }}>
+            <p style={{ fontSize: '14px', color: '#aab6c0', margin: '0 0 12px 0' }}>
               Want to join the competition?
             </p>
             <button
@@ -367,7 +367,7 @@ const LeaderboardModal = ({
               }}
               disabled={contestLoading}
               style={{
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                background: 'linear-gradient(135deg, #e69a1a 0%, #c97616 100%)',
                 color: '#fff',
                 border: 'none',
                 padding: '12px 24px',

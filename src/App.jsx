@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Edit2, Trophy, Loader2, Mail, Check, AlertCircle, Users, Mountain,
+  Plus, Plane, Edit2, Trophy, Loader2, Mail, Check, AlertCircle, Users, Mountain,
   LogIn, LogOut, User, Shield
 } from 'lucide-react';
 // Firebase imports
@@ -2062,39 +2062,22 @@ const FlightTracker = () => {
   }
 
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '40px 20px', fontFamily: 'sans-serif' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '40px', flexWrap: 'wrap', gap: '15px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <h1 style={{ margin: 0 }}>FlightLog</h1>
-          <span style={{
-            background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-            color: '#fff',
-            fontSize: '10px',
-            fontWeight: '700',
-            padding: '3px 8px',
-            borderRadius: '6px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.5px',
-            boxShadow: '0 2px 4px rgba(99, 102, 241, 0.3)'
-          }}>
-            Beta
-          </span>
+    <div style={{ maxWidth: '1180px', margin: '0 auto', padding: '22px 20px 40px' }}>
+      <header className="app-header">
+        <div className="app-brand">
+          <span className="app-logo" aria-hidden="true"><Plane size={16} /></span>
+          <h1>FlightLog</h1>
+          <span className="app-beta">Beta</span>
         </div>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'contents' }}>
+          <span className="app-header-spacer" />
           {/* Auth UI */}
           {authLoading ? (
-            <Loader2 className="animate-spin" size={20} style={{ color: '#888' }} />
+            <Loader2 className="animate-spin" size={20} style={{ color: '#7d8a95' }} />
           ) : authUser ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ display: 'contents' }}>
               {editingNickname ? (
-                <div style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '6px', 
-                  padding: '4px 8px', 
-                  background: '#f0fdf4', 
-                  borderRadius: '20px'
-                }}>
+                <div className="nick-chip" style={{ order: 1, padding: '4px 8px' }}>
                   <input
                     type="text"
                     value={nicknameInput}
@@ -2110,7 +2093,7 @@ const FlightTracker = () => {
                       }
                     }}
                     style={{
-                      border: '1px solid #d1d5db',
+                      border: '1px solid var(--border)',
                       borderRadius: '6px',
                       padding: '4px 8px',
                       fontSize: '13px',
@@ -2120,15 +2103,7 @@ const FlightTracker = () => {
                   />
                   <button
                     onClick={handleSaveNickname}
-                    style={{
-                      background: '#10b981',
-                      color: '#fff',
-                      border: 'none',
-                      borderRadius: '6px',
-                      padding: '4px 8px',
-                      cursor: 'pointer',
-                      fontSize: '12px'
-                    }}
+                    className="btn btn-primary btn-sm"
                   >
                     Save
                   </button>
@@ -2137,32 +2112,14 @@ const FlightTracker = () => {
                       setEditingNickname(false);
                       setNicknameInput(nickname);
                     }}
-                    style={{
-                      background: '#f3f4f6',
-                      color: '#666',
-                      border: '1px solid #d1d5db',
-                      borderRadius: '6px',
-                      padding: '4px 8px',
-                      cursor: 'pointer',
-                      fontSize: '12px'
-                    }}
+                    className="btn btn-ghost btn-sm"
                   >
                     Cancel
                   </button>
                 </div>
               ) : (
                 <div 
-                  style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    gap: '8px', 
-                    padding: '8px 12px', 
-                    background: '#f0fdf4', 
-                    borderRadius: '20px',
-                    fontSize: '13px',
-                    color: '#166534',
-                    cursor: 'pointer'
-                  }}
+                  className="nick-chip" style={{ order: 1 }}
                   onClick={() => {
                     setNicknameInput(nickname || '');
                     setEditingNickname(true);
@@ -2192,17 +2149,7 @@ const FlightTracker = () => {
                 title={isReprocessing
                   ? `Processing… ${reprocessProgress.current}/${reprocessProgress.total}`
                   : 'Update landmarks for all flights'}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid #d1d5db',
-                  borderRadius: '8px',
-                  padding: '7px 9px',
-                  cursor: isReprocessing || flights.length === 0 ? 'default' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  color: '#6b7280',
-                  opacity: flights.length === 0 ? 0.4 : 1,
-                }}
+                className="btn btn-ghost btn-icon" style={{ order: 2 }}
               >
                 {isReprocessing
                   ? <Loader2 size={16} className="animate-spin" />
@@ -2213,20 +2160,7 @@ const FlightTracker = () => {
                 <button
                   onClick={() => setShowAdminDashboard(true)}
                   title="Admin Dashboard"
-                  style={{
-                    background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                    color: '#fff',
-                    border: 'none',
-                    padding: '8px 14px',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    fontWeight: '600',
-                    fontSize: '13px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 2px 8px rgba(245,158,11,0.35)'
-                  }}
+                  className="btn btn-warn" style={{ order: 3 }}
                 >
                   <Shield size={15} />
                   Admin
@@ -2234,55 +2168,22 @@ const FlightTracker = () => {
               )}
               <button
                 onClick={handleLogout}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid #ddd',
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '13px',
-                  color: '#666'
-                }}
+                className="btn btn-ghost" style={{ order: 9 }}
               >
-                <LogOut size={18} /> Sign Out
+                <LogOut size={15} /> Sign Out
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', order: 9 }}>
               <button 
                 onClick={() => openAuthModal('login')}
-                style={{ 
-                  background: 'transparent', 
-                  border: '1px solid #ddd', 
-                  padding: '8px 16px', 
-                  borderRadius: '8px', 
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '13px'
-                }}
+                className="btn btn-ghost"
               >
                 <LogIn size={16} /> Log In
               </button>
               <button 
                 onClick={() => openAuthModal('signup')}
-                style={{ 
-                  background: '#10b981', 
-                  color: '#fff',
-                  border: 'none', 
-                  padding: '8px 16px', 
-                  borderRadius: '8px', 
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '13px',
-                  fontWeight: '600'
-                }}
+                className="btn btn-primary"
               >
                 <User size={16} /> Sign Up
               </button>
@@ -2293,17 +2194,17 @@ const FlightTracker = () => {
             onClick={handleGmailImport}
             disabled={importing}
             title="Find flight confirmations in your Gmail (read in your browser only)"
-            style={{ background: '#4285F4', color: '#fff', border: 'none', padding: '8px 12px', borderRadius: '8px', cursor: !importing ? 'pointer' : 'not-allowed', fontWeight: 'bold', fontSize: '13px', display: 'flex', gap: '6px', alignItems:'center', lineHeight: '18px', opacity: !importing ? 1 : 0.6 }}
+            className="btn btn-soft" style={{ order: 6 }}
           >
-            {importing ? <Loader2 className="animate-spin" size={18}/> : <Mail size={18}/>}
+            {importing ? <Loader2 className="animate-spin" size={15}/> : <Mail size={15}/>}
             {importing ? "Scanning..." : "Add Flights from Gmail"}
           </button>
           <button
             onClick={() => { if (!authUser) { openAuthModal('login'); return; } setShowPasteImport(true); }}
             title="Paste a booking email or drop an .eml file — for Outlook, Yahoo, iCloud and others (read in your browser only)"
-            style={{ background: '#fff', color: '#1d4ed8', border: '1px solid #bfdbfe', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', display: 'flex', gap: '6px', alignItems: 'center', lineHeight: '18px' }}
+            className="btn btn-ghost" style={{ order: 5 }}
           >
-            <Mail size={18}/> Other email
+            <Mail size={15}/> Other email
           </button>
           <button onClick={() => {
             if (!authUser) { openAuthModal('login'); return; }
@@ -2318,8 +2219,8 @@ const FlightTracker = () => {
             setActiveAirportField(null);
             formSourceRef.current = null;
             setShowForm(true);
-          }} style={{ background: '#000', color: '#fff', border: 'none', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', display: 'flex', alignItems: 'center', lineHeight: '18px' }}>
-            + Manual Add
+          }} className="btn btn-primary" style={{ order: 7 }}>
+            <Plus size={16} /> Manual Add
           </button>
         </div>
       </header>
@@ -2347,26 +2248,16 @@ const FlightTracker = () => {
 
       {/* Info banner for non-authenticated users */}
       {!authLoading && !authUser && (
-        <div style={{ 
-          background: '#fef3c7', 
-          border: '1px solid #f59e0b', 
-          borderRadius: '12px', 
-          padding: '16px', 
-          marginBottom: '30px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-          flexWrap: 'wrap'
-        }}>
-          <AlertCircle size={20} color="#d97706" />
+        <div className="strip strip-warn">
+          <AlertCircle size={20} color="#f7b76e" />
           <div style={{ flex: 1, minWidth: '200px' }}>
-            <strong style={{ color: '#92400e' }}>Sign in to start your logbook.</strong>
-            <span style={{ color: '#a16207', marginLeft: '8px' }}>Your flights are saved to your account so you can reach them from any device.</span>
+            <strong style={{ color: '#f2a373' }}>Sign in to start your logbook.</strong>
+            <span style={{ color: '#f7bf6e', marginLeft: '8px' }}>Your flights are saved to your account so you can reach them from any device.</span>
           </div>
           <button 
             onClick={() => openAuthModal('signup')}
             style={{ 
-              background: '#f59e0b', 
+              background: '#e69a1a', 
               color: '#fff', 
               border: 'none', 
               padding: '8px 16px', 
@@ -2382,22 +2273,22 @@ const FlightTracker = () => {
       )}
 
       {authUser && !emailVerified && (
-        <div role="status" data-verify-banner style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', color: '#92400e', fontSize: '13px' }}>
+        <div role="status" data-verify-banner className="strip strip-warn" style={{ justifyContent: 'flex-start', color: '#fcd34d' }}>
           <Mail size={18} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: '220px' }}>
             Please confirm your email address: open the link we sent to <strong>{authUser.email}</strong> (if it is not in your inbox, check your spam folder). Your logbook works meanwhile; the leaderboard, passenger finder and chat unlock by themselves as soon as you have.
           </span>
-          <button type="button" disabled={verifyBusy || resendWait > 0} onClick={resendVerificationEmail} data-resend-email style={{ background: '#fff', border: '1px solid #fde68a', color: '#92400e', borderRadius: '6px', padding: '6px 12px', cursor: verifyBusy || resendWait > 0 ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: verifyBusy || resendWait > 0 ? 0.6 : 1 }}>
+          <button type="button" disabled={verifyBusy || resendWait > 0} onClick={resendVerificationEmail} data-resend-email style={{ background: 'var(--surface)', border: '1px solid hsla(48, 75%, 55%, 0.35)', color: '#f2a373', borderRadius: '6px', padding: '6px 12px', cursor: verifyBusy || resendWait > 0 ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: verifyBusy || resendWait > 0 ? 0.6 : 1 }}>
             {resendWait > 0 ? `Resend email (${resendWait}s)` : 'Resend email'}
           </button>
         </div>
       )}
 
       {saveError && (
-        <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', color: '#991b1b', fontSize: '13px' }}>
+        <div role="alert" style={{ background: 'hsla(0, 80%, 60%, 0.12)', border: '1px solid hsla(0, 75%, 55%, 0.35)', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', color: '#e87d7d', fontSize: '13px' }}>
           <AlertCircle size={18} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1 }}>{saveError}</span>
-          <button type="button" onClick={() => authUser && flushFlights(authUser.uid)} style={{ background: '#fff', border: '1px solid #fecaca', color: '#991b1b', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>Retry</button>
+          <button type="button" onClick={() => authUser && flushFlights(authUser.uid)} style={{ background: 'var(--surface)', border: '1px solid hsla(0, 75%, 55%, 0.35)', color: '#e87d7d', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>Retry</button>
         </div>
       )}
 
@@ -2448,71 +2339,29 @@ const FlightTracker = () => {
 	const isAddition = flightsNeedingAddition.length > 0;
 	
 	return (
-	    <div style={{
-		     background: 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)',
-		     border: '1px solid #10b981',
-		     borderRadius: '12px',
-		     padding: '16px 20px',
-		     marginBottom: '24px',
-		     display: 'flex',
-		     alignItems: 'center',
-		     justifyContent: 'space-between',
-		     flexWrap: 'wrap',
-		     gap: '12px'
-		 }}>
-		<div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-		    <div style={{
-			     width: '40px',
-			     height: '40px',
-			     borderRadius: '10px',
-			     background: '#10b981',
-			     display: 'flex',
-			     alignItems: 'center',
-			     justifyContent: 'center'
-			 }}>
-			<Mountain size={20} color="#fff" />
-		    </div>
-		    <div>
-			<div style={{ fontWeight: '600', color: '#065f46', fontSize: '14px' }}>
-			    {isRefresh && isAddition 
-			     ? 'Detect landmarks on your flights!' 
-			     : isRefresh 
-			     ? 'Improved landmark detection available!'
-			     : 'Add landmarks to your flights!'}
-			</div>
-			<div style={{ fontSize: '12px', color: '#047857', marginTop: '2px' }}>
-			    {isRefresh && isAddition && (
-				<>{flightsNeedingRefresh.length} can be refreshed, {flightsNeedingAddition.length} can have landmarks added</>
-			    )}
-			    {isRefresh && !isAddition && (
-				<>{flightsNeedingRefresh.length} flight{flightsNeedingRefresh.length > 1 ? 's' : ''} can be refreshed with improved detection</>
-			    )}
-			    {!isRefresh && isAddition && (
-				<>{flightsNeedingAddition.length} flight{flightsNeedingAddition.length > 1 ? 's' : ''} can have landmarks detected</>
-			    )}
-			</div>
-		    </div>
-		</div>
-		<div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+	    <div className="strip strip-accent" data-landmark-banner>
+		<span>
+		    <b>
+			{isRefresh && isAddition
+			 ? 'Detect landmarks on your flights!'
+			 : isRefresh
+			 ? 'Improved landmark detection available!'
+			 : 'Add landmarks to your flights!'}
+		    </b>
+		    {' · '}
+		    {isRefresh && isAddition && (
+			<>{flightsNeedingRefresh.length} can be refreshed, {flightsNeedingAddition.length} can have landmarks added</>
+		    )}
+		    {isRefresh && !isAddition && (
+			<>{flightsNeedingRefresh.length} flight{flightsNeedingRefresh.length > 1 ? 's' : ''} can be refreshed with improved detection</>
+		    )}
+		    {!isRefresh && isAddition && (
+			<>{flightsNeedingAddition.length} flight{flightsNeedingAddition.length > 1 ? 's' : ''} can have landmarks detected</>
+		    )}
+		</span>
+		<div className="strip-actions">
 		    <button
-			onClick={() => {
-			    setLandmarkRefreshDismissed(true);
-			    localStorage.setItem('landmarkRefreshDismissed', 'true');
-			}}
-			style={{
-			    background: 'transparent',
-			    color: '#047857',
-			    border: '1px solid #10b981',
-			    padding: '8px 16px',
-			    borderRadius: '8px',
-			    fontWeight: '600',
-			    fontSize: '13px',
-			    cursor: 'pointer'
-			}}
-		    >
-			Dismiss
-		    </button>
-		    <button
+			className="btn btn-primary btn-sm"
 			onClick={() => {
 			    const allIds = [...new Set([
 				...flightsNeedingRefresh.map(f => f.id),
@@ -2521,32 +2370,27 @@ const FlightTracker = () => {
 			    handleRefreshLandmarks(allIds);
 			}}
 			disabled={isReprocessing}
-			style={{
-			    background: isReprocessing ? '#059669' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-			    color: '#fff',
-			    border: 'none',
-			    padding: '10px 20px',
-			    borderRadius: '8px',
-			    fontWeight: '600',
-			    fontSize: '13px',
-			    cursor: isReprocessing ? 'wait' : 'pointer',
-			    display: 'flex',
-			    alignItems: 'center',
-			    gap: '8px',
-			    boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
-			}}
 		    >
 			{isReprocessing ? (
 			    <>
-				<Loader2 className="animate-spin" size={16} />
+				<Loader2 className="animate-spin" size={14} />
 				Processing... {reprocessProgress.current}/{reprocessProgress.total}
 			    </>
 			) : (
 			    <>
-				<Mountain size={16} />
+				<Mountain size={14} />
 				{isRefresh && isAddition ? 'Process All' : isRefresh ? 'Refresh Landmarks' : 'Add Landmarks'}
 			    </>
 			)}
+		    </button>
+		    <button
+			className="btn btn-ghost btn-sm"
+			onClick={() => {
+			    setLandmarkRefreshDismissed(true);
+			    localStorage.setItem('landmarkRefreshDismissed', 'true');
+			}}
+		    >
+			Dismiss
 		    </button>
 		</div>
 	    </div>
@@ -2555,27 +2399,17 @@ const FlightTracker = () => {
     
 
 	    
+      <div className="opt-grid">
       {/* Contest Opt-In Section - Compact Version */}
       {authUser && (
-        <div style={{
-          background: contestOptIn ? 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)' : '#f8fafc',
-          border: contestOptIn ? '1px solid #f59e0b' : '1px solid #e2e8f0',
-          borderRadius: '12px',
-          padding: '12px 16px',
-          marginBottom: '20px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}>
+        <div className="strip">
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
-            <Trophy size={20} color={contestOptIn ? '#f59e0b' : '#94a3b8'} />
-            <span style={{ fontSize: '14px', color: '#1e293b', fontWeight: '500' }}>
+            <Trophy size={20} color={contestOptIn ? '#f6bc5a' : '#7d8a95'} />
+            <span style={{ fontSize: '14px', color: '#e8eef2', fontWeight: '500' }}>
               {contestOptIn ? '🏆 Competing in Global Contest' : 'Global Travel Contest'}
             </span>
             {!contestOptIn && (
-              <span style={{ fontSize: '12px', color: '#64748b' }}>
+              <span style={{ fontSize: '12px', color: '#aab6c0' }}>
                 — Compare your stats worldwide
               </span>
             )}
@@ -2588,26 +2422,26 @@ const FlightTracker = () => {
               gap: '6px',
               cursor: contestLoading ? 'wait' : 'pointer',
               padding: '6px 12px',
-              background: contestOptIn ? '#fff' : '#f1f5f9',
+              background: contestOptIn ? 'var(--surface)' : '#10141a',
               borderRadius: '8px',
-              border: contestOptIn ? '1px solid #f59e0b' : '1px solid #e2e8f0',
+              border: contestOptIn ? '1px solid #e8a430' : '1px solid #232a33',
               fontSize: '13px',
               fontWeight: '600',
-              color: contestOptIn ? '#92400e' : '#475569',
+              color: contestOptIn ? '#f2a373' : '#e8eef2',
               opacity: contestLoading ? 0.7 : 1
             }}>
               {contestLoading ? (
-                <Loader2 className="animate-spin" size={14} style={{ color: '#f59e0b' }} />
+                <Loader2 className="animate-spin" size={14} style={{ color: '#f6bc5a' }} />
               ) : (
                 <input
-                  type="checkbox"
+                  type="checkbox" data-contest-switch
                   checked={contestOptIn}
                   onChange={(e) => handleContestOptInToggle(e.target.checked)}
                   style={{
                     width: '16px',
                     height: '16px',
                     cursor: 'pointer',
-                    accentColor: '#f59e0b'
+                    accentColor: '#f6bc5a'
                   }}
                 />
               )}
@@ -2617,7 +2451,7 @@ const FlightTracker = () => {
             <button
               onClick={() => setShowLeaderboard(true)}
               style={{
-                background: '#1e293b',
+                background: 'var(--surface-3)',
                 color: '#fff',
                 border: 'none',
                 padding: '6px 14px',
@@ -2650,6 +2484,7 @@ const FlightTracker = () => {
         toggleFavoritePassenger={toggleFavoritePassenger}
         openChat={openChat}
       />
+      </div>
 
       {/* Leaderboard Modal */}
       {showLeaderboard && (
@@ -2679,8 +2514,8 @@ const FlightTracker = () => {
       {/* Database Update Banner - Shows when flights need reprocessing */}
       {flights.length > 0 && getFlightsNeedingUpdate().length > 0 && (
         <div style={{
-          background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
-          border: '1px solid #f59e0b',
+          background: 'linear-gradient(135deg, hsla(47, 75%, 55%, 0.10) 0%, hsla(48, 75%, 55%, 0.20) 100%)',
+          border: '1px solid #e8a430',
           borderRadius: '12px',
           padding: '16px 20px',
           marginBottom: '24px',
@@ -2695,7 +2530,7 @@ const FlightTracker = () => {
               width: '40px',
               height: '40px',
               borderRadius: '10px',
-              background: '#f59e0b',
+              background: '#e69a1a',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center'
@@ -2703,10 +2538,10 @@ const FlightTracker = () => {
               <AlertCircle size={20} color="#fff" />
             </div>
             <div>
-              <div style={{ fontWeight: '600', color: '#92400e', fontSize: '14px' }}>
+              <div style={{ fontWeight: '600', color: '#f2a373', fontSize: '14px' }}>
                 New features available for your flights!
               </div>
-              <div style={{ fontSize: '12px', color: '#a16207', marginTop: '2px' }}>
+              <div style={{ fontSize: '12px', color: '#f7bf6e', marginTop: '2px' }}>
                 {getFlightsNeedingUpdate().length} flight{getFlightsNeedingUpdate().length > 1 ? 's' : ''} can be updated with country & continent data
               </div>
             </div>
@@ -2715,7 +2550,7 @@ const FlightTracker = () => {
             onClick={handleReprocessDatabase}
             disabled={isReprocessing}
             style={{
-              background: isReprocessing ? '#d97706' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+              background: isReprocessing ? '#c97616' : 'linear-gradient(135deg, #e69a1a 0%, #c97616 100%)',
               color: '#fff',
               border: 'none',
               padding: '10px 20px',

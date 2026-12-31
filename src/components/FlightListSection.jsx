@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
-  Trash2, Edit2, Copy, ArrowLeftRight, Globe, Flag,
-  Users, CloudRain, Search, FileText, X
+  Trash2, Edit2, Copy, ArrowLeftRight, Globe, Flag, Plane, Calendar,
+  Users, CloudRain, Search, FileText, X, ChevronDown, ChevronRight
 } from 'lucide-react';
 import { formatDate } from '../utils/formatters';
 import { getFlightRadar24Url, getCarbonEstimate } from '../utils/flights';
@@ -13,6 +13,102 @@ const MAX_NOTES_LENGTH = 1000;
 const getGoogleFlightsUrl = (origin, destination) =>
   `https://www.google.com/travel/flights?q=flights+from+${encodeURIComponent(origin)}+to+${encodeURIComponent(destination)}`;
 
+const CLASS_ORDER = ['First', 'Business', 'Premium Economy', 'Economy'];
+const CLASS_LABEL = {
+  Economy: '🐔 Chicken class',
+  'Premium Economy': '💺 Premium Economy',
+  Business: '💼 Business',
+  First: '👑 First',
+};
+const CLASS_TAG = { Economy: 'tag', 'Premium Economy': 'tag tag-pe', Business: 'tag tag-biz', First: 'tag tag-first' };
+
+const tripMultiplier = (f) => (f.isRoundTrip ? 2 : 1);
+const legCountOf = (f) => (f.legCount || 1) * tripMultiplier(f);
+const milesOf = (f) => (f.distance || 0) * tripMultiplier(f);
+const byDateDesc = (a, b) => String(b.f.date || '').localeCompare(String(a.f.date || ''));
+
+// Every flight of a list of route groups, once each, newest first.
+const rowsOf = (groups) => {
+  const seen = new Set();
+  const rows = [];
+  for (const group of groups || []) {
+    for (const f of group.flights || []) {
+      if (seen.has(f.id)) continue;
+      seen.add(f.id);
+      rows.push({ f, group });
+    }
+  }
+  return rows.sort(byDateDesc);
+};
+
+const monthTitle = (key) => {
+  if (!/^\d{4}-\d{2}$/.test(key)) return 'No date';
+  const [y, m] = key.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+};
+
+const summaryOf = (rows) => {
+  const count = rows.reduce((sum, { f }) => sum + legCountOf(f), 0);
+  const miles = rows.reduce((sum, { f }) => sum + milesOf(f), 0);
+  return `${count} flight${count === 1 ? '' : 's'} · ${miles.toLocaleString()} mi`;
+};
+
+// The alliance of an airline, with the list of its member airlines on click.
+const AllianceChip = ({ airline, dropdownId, openAllianceDropdown, setOpenAllianceDropdown }) => {
+  const alliance = getAirlineAlliance(airline);
+  const style = ALLIANCE_STYLES[alliance] || ALLIANCE_STYLES['Independent'];
+  const members = ALLIANCE_MEMBERS_DISPLAY[alliance] || [];
+  const hasList = alliance !== 'Independent' && members.length > 0;
+  const isOpen = openAllianceDropdown === dropdownId;
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex' }}>
+      <span
+        className="chip"
+        role={hasList ? 'button' : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (hasList) setOpenAllianceDropdown(isOpen ? null : dropdownId);
+        }}
+        style={{ color: style.color, background: style.background, cursor: hasList ? 'pointer' : 'default' }}
+        title={hasList ? `Click to see all ${alliance} members` : 'Independent airline'}
+      >
+        <span>{style.icon}</span>
+        {alliance}
+        {hasList && <ChevronDown size={11} style={{ transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />}
+      </span>
+      {isOpen && hasList && (
+        <div className="popover" onClick={(e) => e.stopPropagation()}>
+          <div className="popover-head">
+            <div style={{ fontWeight: 700, color: style.color, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span>{style.icon}</span>{alliance}
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '2px' }}>{members.length} member airlines</div>
+          </div>
+          <div style={{ padding: '6px 0' }}>
+            {members.map((member, mIdx) => {
+              const isMatch = isAirlineMatch(airline, member);
+              return (
+                <div key={mIdx} className="popover-item" style={isMatch ? { background: style.background, color: style.color, fontWeight: 600 } : undefined}>
+                  <span style={{ color: style.color }}>✈</span>
+                  {member}
+                  {isMatch && <span className="chip" style={{ marginLeft: 'auto', background: style.color, color: '#07090d', fontSize: '9px', fontWeight: 700 }}>YOUR FLIGHT</span>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </span>
+  );
+};
+
+const AirlineName = ({ airline }) => {
+  const website = getAirlineWebsite(airline);
+  return website
+    ? <a className="ft-link" href={website} target="_blank" rel="noopener noreferrer" title={`Visit ${airline} website`}>{airline}</a>
+    : <span>{airline}</span>;
+};
+
 const FlightListSection = ({
   flights, sortMode, setSortMode, sortedGroups,
   groupedByCountry, groupedByContinent,
@@ -22,6 +118,7 @@ const FlightListSection = ({
 }) => {
   const [notesFlightId, setNotesFlightId] = useState(null);
   const [notesDraft, setNotesDraft] = useState('');
+  const [collapsed, setCollapsed] = useState({});
 
   const openNotes = (f) => {
     setNotesFlightId(f.id);
@@ -45,43 +142,222 @@ const FlightListSection = ({
     ? flights.find(f => f.id === notesFlightId)
     : null;
 
+  // The same table serves the three orders; only the headings differ.
+  let sections = [];
+  if (sortMode === 'country') {
+    sections = (groupedByCountry || []).map(({ country, groups }) => ({
+      key: `country-${country}`, title: country, icon: <Flag size={12} />, rows: rowsOf(groups), routes: groups.length,
+    }));
+  } else if (sortMode === 'continent') {
+    sections = (groupedByContinent || []).map(({ continent, groups }) => ({
+      key: `continent-${continent}`, title: continent, icon: <Globe size={12} />, rows: rowsOf(groups), routes: groups.length,
+    }));
+  } else {
+    const byMonth = new Map();
+    for (const row of rowsOf(sortedGroups)) {
+      const key = /^\d{4}-\d{2}/.test(row.f.date || '') ? row.f.date.slice(0, 7) : 'none';
+      if (!byMonth.has(key)) byMonth.set(key, []);
+      byMonth.get(key).push(row);
+    }
+    sections = [...byMonth.entries()].map(([key, rows]) => ({
+      key: `month-${key}`, title: monthTitle(key), icon: <Calendar size={12} />, rows,
+    }));
+  }
+
+  const renderFlight = ({ f, group }, sectionKey) => {
+    const legs = Array.isArray(f.legs) ? f.legs : [];
+    const hasMultipleLegs = legs.length > 1;
+    const rt = tripMultiplier(f);
+
+    const legClasses = [...new Set(legs.map(leg => leg.serviceClass || 'Economy'))];
+    const bestClass = hasMultipleLegs
+      ? (CLASS_ORDER.find(c => legClasses.includes(c)) || 'Economy')
+      : (f.serviceClass || 'Economy');
+    const classText = hasMultipleLegs && legClasses.length > 1
+      ? `${CLASS_LABEL[bestClass].split(' ')[0]} Mixed`
+      : (CLASS_LABEL[bestClass] || CLASS_LABEL.Economy);
+
+    const flightCO2 = hasMultipleLegs
+      ? legs.reduce((sum, leg) => sum + Math.round(getCarbonEstimate(leg.distance || 0, leg.serviceClass || 'Economy')), 0)
+      : getCarbonEstimate(f.distance || 0, f.serviceClass || 'Economy') * rt;
+    const drivingCO2 = hasMultipleLegs ? (f.distance || 0) * 0.21 : (f.distance || 0) * 0.21 * rt;
+    const co2Diff = drivingCO2 - flightCO2;
+
+    const landmarks = (f.featuresCrossed && f.featuresCrossed.length > 0)
+      ? f.featuresCrossed
+      : (group && group.featuresCrossed) || [];
+
+    const flightKey = `${f.flightNumber}_${f.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const matches = (flightMatchingOptIn && f.flightNumber && f.date && flightMatches && flightMatches[flightKey]) || [];
+
+    return (
+      <div key={`${sectionKey}-${f.id}`} className="ft-row" data-flight-row>
+        <div className="ft-cell ft-date num">
+          {formatDate(f.date)}
+          {f.isRoundTrip && <div className="ft-dim">⇄ {formatDate(f.returnDate)}</div>}
+        </div>
+
+        <div className="ft-cell ft-route" title={`${f.originCity || f.origin} ${f.isRoundTrip ? '↔' : 'to'} ${f.destCity || f.destination}`}>
+          <b>{f.origin}</b>
+          <i />
+          <em>{f.isRoundTrip ? <ArrowLeftRight size={13} /> : <Plane size={13} />}</em>
+          <i />
+          <b>{f.destination}</b>
+          <a
+            className="icon-btn"
+            href={getGoogleFlightsUrl(f.origin, f.destination)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Search on Google Flights"
+            aria-label="Search on Google Flights"
+          >
+            <Search size={13} />
+          </a>
+        </div>
+
+        <div className="ft-cell ft-flight">
+          {f.flightNumber ? (
+            <a
+              className="ft-link ft-strong"
+              href={getFlightRadar24Url(f.flightNumber, f.date)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`View ${f.flightNumber} on FlightRadar24`}
+            >
+              {f.flightNumber}
+            </a>
+          ) : <span className="ft-dim">—</span>}
+        </div>
+
+        <div className="ft-cell ft-airline">
+          {hasMultipleLegs ? (
+            <span>{legs.length} legs{f.isRoundTrip ? ' × 2' : ''}</span>
+          ) : (
+            <>
+              {f.airline && <AirlineName airline={f.airline} />}
+              {f.airline && f.aircraftType && f.aircraftType !== 'Unknown' && ' · '}
+              {f.aircraftType && f.aircraftType !== 'Unknown' && <span>{f.aircraftType}</span>}
+            </>
+          )}
+        </div>
+
+        <div className="ft-cell ft-landmarks" title={landmarks.join(', ')}>
+          {landmarks.join(', ')}
+        </div>
+
+        <div className="ft-cell ft-distance num">
+          <b>{milesOf(f).toLocaleString()} mi</b>
+        </div>
+
+        <div className="ft-cell ft-class">
+          <span className={CLASS_TAG[bestClass] || 'tag'}>{classText}</span>
+        </div>
+
+        <div className="ft-cell ft-actions">
+          <button type="button" className="icon-btn" style={f.notes ? { color: 'var(--accent-3)' } : undefined}
+            title={f.notes ? 'View/edit notes' : 'Add notes'} aria-label="Notes" onClick={() => openNotes(f)}>
+            <FileText size={14} />
+          </button>
+          <button type="button" className="icon-btn" title="Add return flight (reverse route)" aria-label="Reverse flight" onClick={() => handleReverseFlight(f)}>
+            <ArrowLeftRight size={14} />
+          </button>
+          <button type="button" className="icon-btn" title="Duplicate this flight" aria-label="Copy flight" onClick={() => handleCopyFlight(f)}>
+            <Copy size={14} />
+          </button>
+          <button type="button" className="icon-btn" title="Edit this flight" aria-label="Edit flight" onClick={() => handleEditFlight(f)}>
+            <Edit2 size={14} />
+          </button>
+          <button type="button" className="icon-btn icon-btn-danger" title="Delete this flight" aria-label="Delete flight" onClick={() => handleDeleteFlight(f.id)}>
+            <Trash2 size={14} />
+          </button>
+        </div>
+
+        {/* Second line: everything else the logbook knows about the flight */}
+        <div className="ft-sub">
+          {f.isRoundTrip && <span className="chip chip-accent">🔄 ROUND TRIP</span>}
+          {!hasMultipleLegs && f.airline && (
+            <AllianceChip
+              airline={f.airline}
+              dropdownId={`alliance-${sectionKey}-${f.id}`}
+              openAllianceDropdown={openAllianceDropdown}
+              setOpenAllianceDropdown={setOpenAllianceDropdown}
+            />
+          )}
+          <span className="chip chip-co2" title={`Flying: ${flightCO2} kg CO₂ | Driving: ${Math.round(drivingCO2)} kg CO₂`}>
+            <CloudRain size={11} />
+            {flightCO2} kg
+            <span style={{ opacity: 0.8 }}>{co2Diff > 0 ? `(🚗+${Math.round(co2Diff)})` : `(🚗${Math.round(co2Diff)})`}</span>
+          </span>
+          {f.paymentAmount && (
+            <span className="chip">
+              {f.paymentType === 'miles' ? '✈️' : '💵'}
+              {f.paymentType === 'miles'
+                ? `${parseInt(f.paymentAmount).toLocaleString()} mi`
+                : `$${parseFloat(f.paymentAmount).toLocaleString()}`}
+            </span>
+          )}
+          {matches.length > 0 && (
+            <span className="chip chip-accent" title={`Fellow passengers: ${matches.map(m => m.nickname).join(', ')}`}>
+              <Users size={11} />
+              {matches.length} fellow traveler{matches.length > 1 ? 's' : ''}
+            </span>
+          )}
+          {f.notes && (
+            <span className="ft-note" role="button" title="View/edit notes" onClick={() => openNotes(f)}>
+              📝 {f.notes}
+            </span>
+          )}
+        </div>
+
+        {/* Each leg of a trip with connections */}
+        {hasMultipleLegs && (
+          <div className="ft-legs">
+            {legs.map((leg, legIdx) => (
+              <div key={legIdx} className="ft-leg">
+                <span className="ft-leg-no">{legIdx + 1}</span>
+                <b>{leg.origin} → {leg.destination}</b>
+                {leg.distance ? <span className="num ft-dim">{leg.distance.toLocaleString()} mi</span> : null}
+                {leg.airline && <AirlineName airline={leg.airline} />}
+                {leg.airline && (
+                  <AllianceChip
+                    airline={leg.airline}
+                    dropdownId={`alliance-${sectionKey}-${f.id}-leg-${legIdx}`}
+                    openAllianceDropdown={openAllianceDropdown}
+                    setOpenAllianceDropdown={setOpenAllianceDropdown}
+                  />
+                )}
+                {leg.aircraftType && leg.aircraftType !== 'Unknown' && <span className="ft-dim">{leg.aircraftType}</span>}
+                <span className={CLASS_TAG[leg.serviceClass || 'Economy'] || 'tag'}>{CLASS_LABEL[leg.serviceClass || 'Economy'] || CLASS_LABEL.Economy}</span>
+              </div>
+            ))}
+            <div className="ft-leg ft-dim">
+              Total: {(f.distance || 0).toLocaleString()} mi{f.isRoundTrip ? ` each way · ${milesOf(f).toLocaleString()} mi round trip` : ''}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
       {/* Flight List Header with Sort Options */}
       {flights.length > 0 && (
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '20px',
-          padding: '12px 16px',
-          background: '#f8fafc',
-          borderRadius: '12px'
-        }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600', color: '#334155' }}>
-            Your Flights
-          </h3>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '12px', color: '#64748b', marginRight: '4px' }}>Organize by:</span>
+        <div className="section-head">
+          <h3 style={{ cursor: 'default' }}>Your Flights</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-3)', marginRight: '2px' }}>Organize by:</span>
             {[
-              { key: 'date', label: 'Date'},
-              { key: 'country', label: 'Country'},
-              { key: 'continent', label: 'Continent'}
+              { key: 'date', label: 'Date' },
+              { key: 'country', label: 'Country' },
+              { key: 'continent', label: 'Continent' },
             ].map(({ key, label }) => (
               <button
                 key={key}
+                type="button"
+                className={`pill${sortMode === key ? ' on' : ''}`}
+                aria-pressed={sortMode === key}
                 onClick={() => setSortMode(key)}
-                style={{
-                  background: sortMode === key ? '#e0e7ff' : '#fff',
-                  border: sortMode === key ? '1px solid #6366f1' : '1px solid #e2e8f0',
-                  color: sortMode === key ? '#4338ca' : '#64748b',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: sortMode === key ? '600' : '500',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease'
-                }}
               >
                 {label}
               </button>
@@ -90,1227 +366,42 @@ const FlightListSection = ({
         </div>
       )}
 
-      {/* Flight List - By Date (Default) */}
-      {sortMode === 'date' && (
-        <div style={{ display: 'grid', gap: '20px' }}>
-          {sortedGroups.map(group => {
-            const allRoundTrips = group.flights.every(f => f.isRoundTrip);
-            
-            return (
-            <div key={`${group.origin}-${group.destination}`} style={{ border: '1px solid #eee', borderRadius: '16px', padding: '24px' }}>
-              {/* Route Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-                <div>
-                  <span style={{ fontSize: '20px', fontWeight: 'bold' }}>
-                    {group.origin} {allRoundTrips ? '⇄' : '→'} {group.destination}
-                  </span>
-                  <a
-                    href={getGoogleFlightsUrl(group.origin, group.destination)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Search on Google Flights"
-                    style={{ display: 'inline-flex', alignItems: 'center', color: '#4285f4', verticalAlign: 'middle', marginLeft: '8px' }}
-                  >
-                    <Search size={16} />
-                  </a>
-                  {allRoundTrips && (
-                    <span style={{ 
-                      marginLeft: '10px',
-                      fontSize: '11px', 
-                      color: '#16a34a', 
-                      background: '#dcfce7', 
-                      padding: '3px 8px', 
-                      borderRadius: '10px',
-                      fontWeight: '600',
-                      verticalAlign: 'middle'
-                    }}>
-                      Round Trip
-                    </span>
-                  )}
-                  <div style={{ color: '#666', fontSize: '14px', marginTop: '4px' }}>
-                    {group.originCity} {allRoundTrips ? '↔' : 'to'} {group.destCity}
-                    {group.distance && <span style={{ marginLeft: '10px', color: '#888' }}>• {(group.distance * (allRoundTrips ? 2 : 1)).toLocaleString()} mi{allRoundTrips ? ' (total)' : ''}</span>}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {(() => {
-                    // Calculate total flight legs for this route group (round trips count as 2x)
-                    const totalLegs = group.flights.reduce((sum, f) => {
-                      const baseCount = f.legCount || 1;
-                      const rtMultiplier = f.isRoundTrip ? 2 : 1;
-                      return sum + (baseCount * rtMultiplier);
-                    }, 0);
-                    return (
-                      <span style={{ fontSize: '12px', color: '#888', background: '#f0f0f0', padding: '4px 8px', borderRadius: '12px' }}>
-                        {totalLegs} flight{totalLegs > 1 ? 's' : ''}
-                      </span>
-                    );
-                  })()}
-                  {!allRoundTrips && (
-                    <ArrowLeftRight 
-                      size={16} 
-                      style={{ cursor: 'pointer', color: '#666' }} 
-                      title="Add return flight (reverse route)"
-                      onClick={() => handleReverseFlight(group.flights[0])} 
-                    />
-                  )}
-                  <Copy 
-                    size={16} 
-                    style={{ cursor: 'pointer', color: '#666' }} 
-                    title="Copy this route"
-                    onClick={() => handleCopyFlight(group.flights[0])} 
-                  />
-                </div>
-              </div>
-
-              {/* Landmarks */}
-              {group.featuresCrossed && group.featuresCrossed.length > 0 && (
-                <div style={{marginTop:'12px', marginBottom: '16px', display:'flex', flexWrap:'wrap', gap:'8px'}}>
-                  {group.featuresCrossed.map(feat => (
-                    <span key={feat} style={{fontSize:'11px', background:'#e0f2f1', color:'#004d40', padding:'4px 8px', borderRadius:'12px', display:'flex', alignItems:'center', gap:'4px', fontWeight:'600'}}>
-                      <Globe size={10}/> {feat}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Individual Flights List */}
-              <div style={{ borderTop: '1px solid #eee', paddingTop: '12px', marginTop: '8px' }}>
-                {group.flights.map((f, idx) => {
-                  // For round trips, calculate CO2 for both directions
-                  const rtMultiplier = f.isRoundTrip ? 2 : 1;
-                  const flightCO2 = getCarbonEstimate(f.distance || 0, f.serviceClass || 'Economy') * rtMultiplier;
-                  const drivingCO2 = (f.distance || 0) * 0.21 * rtMultiplier;
-                  const co2Diff = drivingCO2 - flightCO2;
-                const hasMultipleLegs = f.legs && f.legs.length > 1;
-                
-                return (
-                <div 
-                  key={f.id} 
-                  style={{ 
-                    padding: '12px 0',
-                    borderBottom: idx < group.flights.length - 1 ? '1px solid #f5f5f5' : 'none'
-                  }}
-                >
-                  {/* Trip Header */}
-                  <div style={{ 
-                    display: 'flex', 
-                    justifyContent: 'space-between', 
-                    alignItems: 'flex-start',
-                    marginBottom: hasMultipleLegs ? '10px' : '0'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', flex: 1 }}>
-                      {/* Date display - show both dates for round trips */}
-                      {f.isRoundTrip ? (
-                        <span style={{ fontWeight: '600', fontSize: '14px', minWidth: '90px' }}>
-                          {formatDate(f.date)} ⇄ {formatDate(f.returnDate)}
-                        </span>
-                      ) : (
-                        <span style={{ fontWeight: '600', fontSize: '14px', minWidth: '90px' }}>
-                          {formatDate(f.date)}
-                        </span>
-                      )}
-                      
-                      {/* Round trip badge */}
-                      {f.isRoundTrip && (
-                        <span style={{ 
-                          fontSize: '10px', 
-                          color: '#16a34a', 
-                          background: '#dcfce7', 
-                          padding: '3px 8px', 
-                          borderRadius: '10px',
-                          fontWeight: '600'
-                        }}>
-                          🔄 ROUND TRIP
-                        </span>
-                      )}
-                      
-                      {/* Flight number badge (shown for all flight types) */}
-                      {f.flightNumber && (() => {
-                        const flightRadar24Url = getFlightRadar24Url(f.flightNumber, f.date);
-                        return (
-                          <a
-                            href={flightRadar24Url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ 
-                              fontSize: '11px', 
-                              color: '#6366f1', 
-                              background: '#eef2ff', 
-                              padding: '3px 8px', 
-                              borderRadius: '10px',
-                              fontWeight: '600',
-                              textDecoration: 'none',
-                              cursor: 'pointer',
-                              transition: 'all 0.2s ease',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}
-                            onMouseEnter={e => {
-                              e.currentTarget.style.background = '#6366f1';
-                              e.currentTarget.style.color = '#fff';
-                            }}
-                            onMouseLeave={e => {
-                              e.currentTarget.style.background = '#eef2ff';
-                              e.currentTarget.style.color = '#6366f1';
-                            }}
-                            title={`View ${f.flightNumber} on FlightRadar24`}
-                          >
-                            ✈ {f.flightNumber}
-                            <Globe size={10} />
-                          </a>
-                        );
-                      })()}
-                      
-                      {/* Show leg count badge for multi-leg trips */}
-                      {hasMultipleLegs && (
-                        <span style={{ 
-                          fontSize: '10px', 
-                          color: '#6366f1', 
-                          background: '#eef2ff', 
-                          padding: '3px 8px', 
-                          borderRadius: '10px',
-                          fontWeight: '600'
-                        }}>
-                          {f.legs.length} LEGS{f.isRoundTrip ? ' × 2' : ''}
-                        </span>
-                      )}
-                      
-                      {/* Multi-leg flight - show top-level badges */}
-                      {hasMultipleLegs && (
-                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                          {/* Multi-leg aggregated service class badge */}
-                          {(() => {
-                            const classes = f.legs.map(leg => leg.serviceClass || 'Economy');
-                            const uniqueClasses = [...new Set(classes)];
-                            const classOrder = ['First', 'Business', 'Premium Economy', 'Economy'];
-                            const bestClass = classOrder.find(c => uniqueClasses.includes(c)) || 'Economy';
-                            return (
-                              <span style={{
-                                fontSize: '11px',
-                                color: bestClass === 'Economy' ? '#8b6914' :
-                                       bestClass === 'Premium Economy' ? '#166534' :
-                                       bestClass === 'Business' ? '#1e40af' : 
-                                       '#854d0e',
-                                background: bestClass === 'Economy' ? '#fef3c7' : 
-                                            bestClass === 'Premium Economy' ? '#dcfce7' : 
-                                            bestClass === 'Business' ? '#dbeafe' : 
-                                            '#fef9c3',
-                                padding: '3px 8px', 
-                                borderRadius: '6px',
-                                fontWeight: bestClass === 'First' ? '600' : 'normal'
-                              }}>
-                                {bestClass === 'Economy' ? '🐔' : bestClass === 'Premium Economy' ? '💺' : bestClass === 'Business' ? '💼' : '👑'}
-                                {uniqueClasses.length > 1 ? ' Mixed' : ` ${bestClass === 'Economy' ? 'Chicken class' : bestClass}`}
-                              </span>
-                            );
-                          })()}
-                          {/* Multi-leg CO2 badge */}
-                          {(() => {
-                            const totalLegCO2 = f.legs.reduce((sum, leg) => 
-                              sum + Math.round(getCarbonEstimate(leg.distance || 0, leg.serviceClass || 'Economy')), 0
-                            );
-                            const totalDrivingCO2 = f.distance * 0.21;
-                            const co2Diff = totalDrivingCO2 - totalLegCO2;
-                            return (
-                              <span 
-                                style={{ 
-                                  fontSize: '11px', 
-                                  color: '#dc2626', 
-                                  background: '#fef2f2', 
-                                  padding: '3px 8px', 
-                                  borderRadius: '6px',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px'
-                                }}
-                                title={`Flying: ${totalLegCO2} kg CO₂ | Driving: ${Math.round(totalDrivingCO2)} kg CO₂`}
-                              >
-                                <CloudRain size={10}/>
-                                {totalLegCO2} kg
-                                <span style={{ 
-                                  fontSize: '10px', 
-                                  color: co2Diff > 0 ? '#166534' : '#854d0e',
-                                  marginLeft: '2px'
-                                }}>
-                                  {co2Diff > 0 ? `(🚗+${Math.round(co2Diff)})` : `(🚗${Math.round(co2Diff)})`}
-                                </span>
-                              </span>
-                            );
-                          })()}
-                          {/* Payment badge for multi-leg */}
-                          {f.paymentAmount && (
-                            <span style={{ 
-                              fontSize: '11px', 
-                              color: f.paymentType === 'miles' ? '#2563eb' : '#16a34a', 
-                              background: f.paymentType === 'miles' ? '#eff6ff' : '#f0fdf4', 
-                              padding: '3px 8px', 
-                              borderRadius: '6px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '3px'
-                            }}>
-                              {f.paymentType === 'miles' ? '✈️' : '💵'}
-                              {f.paymentType === 'miles' 
-                                ? `${parseInt(f.paymentAmount).toLocaleString()} mi`
-                                : `$${parseFloat(f.paymentAmount).toLocaleString()}`
-                              }
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      
-                      {/* Single leg flight - show airline inline */}
-                      {!hasMultipleLegs && (
-                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                          {f.airline && (() => {
-                            const airlineWebsite = getAirlineWebsite(f.airline);
-                            return airlineWebsite ? (
-                              <a 
-                                href={airlineWebsite}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                style={{ 
-                                  fontSize: '12px', 
-                                  color: '#555', 
-                                  background: '#f5f5f5', 
-                                  padding: '3px 8px', 
-                                  borderRadius: '6px',
-                                  textDecoration: 'none',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.2s ease',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px'
-                                }}
-                                onMouseEnter={e => {
-                                  e.currentTarget.style.background = '#3b82f6';
-                                  e.currentTarget.style.color = '#fff';
-                                }}
-                                onMouseLeave={e => {
-                                  e.currentTarget.style.background = '#f5f5f5';
-                                  e.currentTarget.style.color = '#555';
-                                }}
-                                title={`Visit ${f.airline} website`}
-                              >
-                                {f.airline}
-                                <Globe size={10} />
-                              </a>
-                            ) : (
-                              <span style={{ fontSize: '12px', color: '#555', background: '#f5f5f5', padding: '3px 8px', borderRadius: '6px' }}>
-                                {f.airline}
-                              </span>
-                            );
-                          })()}
-                          {f.airline && (() => {
-                            const alliance = getAirlineAlliance(f.airline);
-                            const style = ALLIANCE_STYLES[alliance] || ALLIANCE_STYLES['Independent'];
-                            const dropdownId = `alliance-${f.id}`;
-                            const isOpen = openAllianceDropdown === dropdownId;
-                            const members = ALLIANCE_MEMBERS_DISPLAY[alliance] || [];
-                            
-                            return (
-                              <div style={{ position: 'relative' }}>
-                                <span 
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (alliance !== 'Independent' && members.length > 0) {
-                                      setOpenAllianceDropdown(isOpen ? null : dropdownId);
-                                    }
-                                  }}
-                                  style={{ 
-                                    fontSize: '11px', 
-                                    color: style.color, 
-                                    background: style.background, 
-                                    padding: '3px 8px', 
-                                    borderRadius: '6px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    fontWeight: '500',
-                                    cursor: alliance !== 'Independent' ? 'pointer' : 'default',
-                                    border: isOpen ? `1px solid ${style.color}` : '1px solid transparent',
-                                    transition: 'all 0.2s ease'
-                                  }}
-                                  title={alliance !== 'Independent' ? `Click to see all ${alliance} members` : 'Independent airline'}
-                                >
-                                  <span style={{ fontSize: '10px' }}>{style.icon}</span>
-                                  {alliance}
-                                  {alliance !== 'Independent' && (
-                                    <span style={{ 
-                                      fontSize: '8px', 
-                                      marginLeft: '2px',
-                                      transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                      transition: 'transform 0.2s ease'
-                                    }}>▼</span>
-                                  )}
-                                </span>
-                                
-                                {/* Alliance Members Dropdown */}
-                                {isOpen && members.length > 0 && (
-                                  <div 
-                                    style={{
-                                      position: 'absolute',
-                                      top: '100%',
-                                      left: '0',
-                                      marginTop: '4px',
-                                      background: '#fff',
-                                      borderRadius: '12px',
-                                      boxShadow: '0 10px 40px rgba(0,0,0,0.15)',
-                                      border: `1px solid ${style.color}20`,
-                                      zIndex: 1000,
-                                      minWidth: '220px',
-                                      maxHeight: '300px',
-                                      overflowY: 'auto'
-                                    }}
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <div style={{
-                                      padding: '12px 16px',
-                                      borderBottom: '1px solid #eee',
-                                      background: style.background,
-                                      borderRadius: '12px 12px 0 0',
-                                      position: 'sticky',
-                                      top: 0
-                                    }}>
-                                      <div style={{ 
-                                        fontWeight: '600', 
-                                        color: style.color,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '6px'
-                                      }}>
-                                        <span>{style.icon}</span>
-                                        {alliance}
-                                      </div>
-                                      <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>
-                                        {members.length} member airlines
-                                      </div>
-                                    </div>
-                                    <div style={{ padding: '8px 0' }}>
-                                      {members.map((member, mIdx) => {
-                                        const isMatch = isAirlineMatch(f.airline, member);
-                                        return (
-                                        <div 
-                                          key={mIdx}
-                                          style={{
-                                            padding: '8px 16px',
-                                            fontSize: '12px',
-                                            color: '#333',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '8px',
-                                            background: isMatch ? style.background : 'transparent',
-                                            fontWeight: isMatch ? '600' : 'normal'
-                                          }}
-                                        >
-                                          <span style={{ color: style.color }}>✈</span>
-                                          {member}
-                                          {isMatch && (
-                                            <span style={{ 
-                                              fontSize: '9px', 
-                                              background: style.color, 
-                                              color: '#fff',
-                                              padding: '2px 6px',
-                                              borderRadius: '10px',
-                                              marginLeft: 'auto'
-                                            }}>
-                                              YOUR FLIGHT
-                                            </span>
-                                          )}
-                                        </div>
-                                      );})}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      )}
-                      
-                      {/* Common badges (only for single-leg flights) */}
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                        {f.aircraftType && f.aircraftType !== 'Unknown' && !hasMultipleLegs && (
-                          <span style={{ fontSize: '12px', color: '#555', background: '#f5f5f5', padding: '3px 8px', borderRadius: '6px' }}>
-                            {f.aircraftType}
-                          </span>
-                        )}
-                        {/* Only show serviceClass badge for single-leg flights (multi-leg shows it above) */}
-                        {!hasMultipleLegs && f.serviceClass && (
-                          <span style={{
-                            fontSize: '12px',
-                            color: f.serviceClass === 'Economy' ? '#8b6914' :
-                                   f.serviceClass === 'Premium Economy' ? '#166534' :
-                                   f.serviceClass === 'Business' ? '#1e40af' :
-                                   '#854d0e',
-                            background: f.serviceClass === 'Economy' ? '#fef3c7' :
-                                        f.serviceClass === 'Premium Economy' ? '#dcfce7' :
-                                        f.serviceClass === 'Business' ? '#dbeafe' :
-                                        '#fef9c3',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontWeight: f.serviceClass === 'First' ? '600' : 'normal'
-                          }}>
-                            {f.serviceClass === 'Economy' ? '🐔 Chicken class' :
-                             f.serviceClass === 'Premium Economy' ? '💺 Premium Economy' :
-                             f.serviceClass === 'Business' ? '💼 Business' :
-                             '👑 First'}
-                          </span>
-                        )}
-                        {/* CO2 badge - only for single-leg flights */}
-                        {!hasMultipleLegs && (
-                          <span 
-                            style={{ 
-                              fontSize: '11px', 
-                              color: '#dc2626', 
-                              background: '#fef2f2', 
-                              padding: '3px 8px', 
-                              borderRadius: '6px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}
-                            title={`Flying: ${flightCO2} kg CO₂ | Driving: ${Math.round(drivingCO2)} kg CO₂`}
-                          >
-                            <CloudRain size={10}/>
-                            {flightCO2} kg
-                            <span style={{ 
-                              fontSize: '10px', 
-                              color: co2Diff > 0 ? '#166534' : '#854d0e',
-                              marginLeft: '2px'
-                            }}>
-                              {co2Diff > 0 ? `(🚗+${Math.round(co2Diff)})` : `(🚗${Math.round(co2Diff)})`}
-                            </span>
-                          </span>
-                        )}
-                        {/* Payment badge - only for single-leg flights */}
-                        {!hasMultipleLegs && f.paymentAmount && (
-                          <span style={{ 
-                            fontSize: '11px', 
-                            color: f.paymentType === 'miles' ? '#2563eb' : '#16a34a', 
-                            background: f.paymentType === 'miles' ? '#eff6ff' : '#f0fdf4', 
-                            padding: '3px 8px', 
-                            borderRadius: '6px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '3px'
-                          }}>
-                            {f.paymentType === 'miles' ? '✈️' : '💵'}
-                            {f.paymentType === 'miles' 
-                              ? `${parseInt(f.paymentAmount).toLocaleString()} mi`
-                              : `$${parseFloat(f.paymentAmount).toLocaleString()}`
-                            }
-                          </span>
-                        )}
-                        {/* Fellow Passengers badge */}
-                        {flightMatchingOptIn && f.flightNumber && f.date && (() => {
-                          const flightKey = `${f.flightNumber}_${f.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-                          const matches = flightMatches[flightKey];
-                          if (matches && matches.length > 0) {
-                            return (
-                              <span 
-                                style={{ 
-                                  fontSize: '11px', 
-                                  color: '#059669', 
-                                  background: '#ecfdf5', 
-                                  padding: '3px 8px', 
-                                  borderRadius: '6px',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  fontWeight: '500',
-                                  border: '1px solid #86efac'
-                                }}
-                                title={`Fellow passengers: ${matches.map(m => m.nickname).join(', ')}`}
-                              >
-                                <Users size={10}/>
-                                {matches.length} fellow traveler{matches.length > 1 ? 's' : ''}
-                              </span>
-                            );
-                          }
-                          return null;
-                        })()}
-                      </div>
-                    </div>
-                    
-                    {/* Actions */}
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                      <FileText
-                        size={14}
-                        style={{ cursor: 'pointer', color: f.notes ? '#6366f1' : '#bbb' }}
-                        title={f.notes ? 'View/edit notes' : 'Add notes'}
-                        onClick={() => openNotes(f)}
-                      />
-                      <ArrowLeftRight
-                        size={14}
-                        style={{ cursor: 'pointer', color: '#888' }}
-                        title="Add return flight (reverse route)"
-                        role="button" aria-label="Reverse flight" onClick={() => handleReverseFlight(f)}
-                      />
-                      <Copy
-                        size={14}
-                        style={{ cursor: 'pointer', color: '#888' }}
-                        title="Duplicate this flight"
-                        role="button" aria-label="Copy flight" onClick={() => handleCopyFlight(f)}
-                      />
-                      <Edit2
-                        size={14}
-                        style={{ cursor: 'pointer', color: '#888' }}
-                        title="Edit this flight"
-                        role="button" aria-label="Edit flight" onClick={() => handleEditFlight(f)}
-                      />
-                      <Trash2
-                        size={14}
-                        color="#e57373"
-                        style={{ cursor: 'pointer' }}
-                        title="Delete this flight"
-                        role="button" aria-label="Delete flight" onClick={() => handleDeleteFlight(f.id)}
-                      />
-                    </div>
-                  </div>
-                  
-                  {/* Multi-leg display */}
-                  {hasMultipleLegs && (
-                    <div style={{ 
-                      marginLeft: '106px', 
-                      background: '#fafafa', 
-                      borderRadius: '10px', 
-                      padding: '12px',
-                      border: '1px solid #f0f0f0'
-                    }}>
-                      {f.legs.map((leg, legIdx) => {
-                        const legAlliance = leg.airline ? getAirlineAlliance(leg.airline) : null;
-                        const legStyle = legAlliance ? (ALLIANCE_STYLES[legAlliance] || ALLIANCE_STYLES['Independent']) : null;
-                        const legDropdownId = `alliance-${f.id}-leg-${legIdx}`;
-                        const isLegDropdownOpen = openAllianceDropdown === legDropdownId;
-                        const legMembers = legAlliance ? (ALLIANCE_MEMBERS_DISPLAY[legAlliance] || []) : [];
-                        
-                        return (
-                          <div 
-                            key={legIdx} 
-                            style={{ 
-                              display: 'flex', 
-                              alignItems: 'center', 
-                              gap: '12px',
-                              padding: '8px 0',
-                              borderBottom: legIdx < f.legs.length - 1 ? '1px dashed #e5e5e5' : 'none'
-                            }}
-                          >
-                            {/* Leg number */}
-                            <span style={{ 
-                              fontSize: '10px', 
-                              color: '#94a3b8', 
-                              fontWeight: '600',
-                              minWidth: '35px'
-                            }}>
-                              LEG {legIdx + 1}
-                            </span>
-                            
-                            {/* Route */}
-                            <span style={{ 
-                              fontSize: '13px', 
-                              fontWeight: '600', 
-                              color: '#374151',
-                              minWidth: '100px'
-                            }}>
-                              {leg.origin} → {leg.destination}
-                            </span>
-                            
-                            {/* Distance */}
-                            <span style={{ 
-                              fontSize: '11px', 
-                              color: '#6b7280',
-                              minWidth: '70px'
-                            }}>
-                              {leg.distance?.toLocaleString()} mi
-                            </span>
-                            
-                            {/* Airline */}
-                            {leg.airline && (() => {
-                              const airlineWebsite = getAirlineWebsite(leg.airline);
-                              return airlineWebsite ? (
-                                <a
-                                  href={airlineWebsite}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  style={{ 
-                                    fontSize: '11px', 
-                                    color: '#555', 
-                                    background: '#fff', 
-                                    padding: '2px 8px', 
-                                    borderRadius: '6px',
-                                    border: '1px solid #e5e5e5',
-                                    textDecoration: 'none',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.2s ease',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px'
-                                  }}
-                                  onMouseEnter={e => {
-                                    e.currentTarget.style.background = '#3b82f6';
-                                    e.currentTarget.style.color = '#fff';
-                                    e.currentTarget.style.borderColor = '#3b82f6';
-                                  }}
-                                  onMouseLeave={e => {
-                                    e.currentTarget.style.background = '#fff';
-                                    e.currentTarget.style.color = '#555';
-                                    e.currentTarget.style.borderColor = '#e5e5e5';
-                                  }}
-                                  title={`Visit ${leg.airline} website`}
-                                >
-                                  {leg.airline}
-                                  <Globe size={9} />
-                                </a>
-                              ) : (
-                                <span style={{ 
-                                  fontSize: '11px', 
-                                  color: '#555', 
-                                  background: '#fff', 
-                                  padding: '2px 8px', 
-                                  borderRadius: '6px',
-                                  border: '1px solid #e5e5e5'
-                                }}>
-                                  {leg.airline}
-                                </span>
-                              );
-                            })()}
-                            
-                            {/* Alliance badge with dropdown */}
-                            {leg.airline && legStyle && (
-                              <div style={{ position: 'relative' }}>
-                                <span 
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (legAlliance !== 'Independent' && legMembers.length > 0) {
-                                      setOpenAllianceDropdown(isLegDropdownOpen ? null : legDropdownId);
-                                    }
-                                  }}
-                                  style={{ 
-                                    fontSize: '10px', 
-                                    color: legStyle.color, 
-                                    background: legStyle.background, 
-                                    padding: '2px 6px', 
-                                    borderRadius: '6px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '3px',
-                                    fontWeight: '500',
-                                    cursor: legAlliance !== 'Independent' ? 'pointer' : 'default',
-                                    border: isLegDropdownOpen ? `1px solid ${legStyle.color}` : '1px solid transparent'
-                                  }}
-                                  title={legAlliance !== 'Independent' ? `Click to see all ${legAlliance} members` : 'Independent airline'}
-                                >
-                                  <span style={{ fontSize: '9px' }}>{legStyle.icon}</span>
-                                  {legAlliance}
-                                  {legAlliance !== 'Independent' && (
-                                    <span style={{ fontSize: '7px', marginLeft: '1px' }}>▼</span>
-                                  )}
-                                </span>
-                                
-                                {/* Leg Alliance Dropdown */}
-                                {isLegDropdownOpen && legMembers.length > 0 && (
-                                  <div 
-                                    style={{
-                                      position: 'absolute',
-                                      top: '100%',
-                                      left: '0',
-                                      marginTop: '4px',
-                                      background: '#fff',
-                                      borderRadius: '12px',
-                                      boxShadow: '0 10px 40px rgba(0,0,0,0.15)',
-                                      border: `1px solid ${legStyle.color}20`,
-                                      zIndex: 1000,
-                                      minWidth: '220px',
-                                      maxHeight: '250px',
-                                      overflowY: 'auto'
-                                    }}
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <div style={{
-                                      padding: '10px 14px',
-                                      borderBottom: '1px solid #eee',
-                                      background: legStyle.background,
-                                      borderRadius: '12px 12px 0 0',
-                                      position: 'sticky',
-                                      top: 0
-                                    }}>
-                                      <div style={{ fontWeight: '600', color: legStyle.color, fontSize: '13px' }}>
-                                        {legStyle.icon} {legAlliance}
-                                      </div>
-                                    </div>
-                                    <div style={{ padding: '6px 0' }}>
-                                      {legMembers.map((member, mIdx) => {
-                                        const isMatch = isAirlineMatch(leg.airline, member);
-                                        return (
-                                        <div 
-                                          key={mIdx}
-                                          style={{
-                                            padding: '6px 14px',
-                                            fontSize: '11px',
-                                            color: '#333',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '6px',
-                                            background: isMatch ? legStyle.background : 'transparent',
-                                            fontWeight: isMatch ? '600' : 'normal'
-                                          }}
-                                        >
-                                          <span style={{ color: legStyle.color }}>✈</span>
-                                          {member}
-                                          {isMatch && (
-                                            <span style={{ 
-                                              fontSize: '9px', 
-                                              background: legStyle.color, 
-                                              color: '#fff',
-                                              padding: '2px 6px',
-                                              borderRadius: '10px',
-                                              marginLeft: 'auto'
-                                            }}>
-                                              YOUR FLIGHT
-                                            </span>
-                                          )}
-                                        </div>
-                                      );})}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                            
-                            {/* Aircraft type badge */}
-                            {leg.aircraftType && leg.aircraftType !== 'Unknown' && (
-                              <span style={{ 
-                                fontSize: '10px', 
-                                color: '#555', 
-                                background: '#f5f5f5', 
-                                padding: '2px 6px', 
-                                borderRadius: '6px'
-                              }}>
-                                {leg.aircraftType}
-                              </span>
-                            )}
-                            
-                            {/* Service class badge */}
-                            {leg.serviceClass && (
-                              <span style={{ 
-                                fontSize: '10px', 
-                                color: leg.serviceClass === 'Economy' ? '#8b6914' : 
-                                       leg.serviceClass === 'Premium Economy' ? '#166534' : 
-                                       leg.serviceClass === 'Business' ? '#1e40af' : 
-                                       '#854d0e',
-                                background: leg.serviceClass === 'Economy' ? '#fef3c7' : 
-                                            leg.serviceClass === 'Premium Economy' ? '#dcfce7' : 
-                                            leg.serviceClass === 'Business' ? '#dbeafe' : 
-                                            '#fef9c3',
-                                padding: '2px 6px', 
-                                borderRadius: '6px',
-                                fontWeight: leg.serviceClass === 'First' ? '600' : 'normal'
-                              }}>
-                                {leg.serviceClass === 'Economy' ? '🐔' : 
-                                 leg.serviceClass === 'Premium Economy' ? '💺' :
-                                 leg.serviceClass === 'Business' ? '💼' :
-                                 '👑'} {leg.serviceClass === 'Economy' ? 'Chicken' : 
-                                        leg.serviceClass === 'Premium Economy' ? 'Prem' : 
-                                        leg.serviceClass === 'Business' ? 'Biz' : 'First'}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                      
-                      {/* Total distance summary */}
-                      <div style={{ 
-                        marginTop: '8px', 
-                        paddingTop: '8px', 
-                        borderTop: '1px solid #e5e5e5',
-                        fontSize: '11px',
-                        color: '#6b7280',
-                        display: 'flex',
-                        justifyContent: 'flex-end'
-                      }}>
-                        Total: {f.distance?.toLocaleString()} mi
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )})}
-            </div>
+      {flights.length > 0 && (
+        <div className="card ft" data-flight-table>
+          <div className="ft-row ft-head">
+            <span>Date</span>
+            <span>Route</span>
+            <span>Flight</span>
+            <span>Airline · Aircraft</span>
+            <span>Landmarks</span>
+            <span style={{ textAlign: 'right' }}>Distance</span>
+            <span>Class</span>
+            <span />
           </div>
-        )})}
-      </div>
-      )}
-
-      {/* Flight List - By Country */}
-      {sortMode === 'country' && (
-        <div style={{ display: 'grid', gap: '24px' }}>
-          {groupedByCountry.map(({ country, groups }) => (
-            <div key={country}>
-              {/* Country Header */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                marginBottom: '16px',
-                paddingBottom: '12px',
-                borderBottom: '2px solid #fde68a'
-              }}>
-                <div style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  <Flag size={20} color="#fff" />
+          {sections.map(section => {
+            const isCollapsed = !!collapsed[section.key];
+            return (
+              <div key={section.key}>
+                <div
+                  className="ft-group"
+                  role="button"
+                  aria-expanded={!isCollapsed}
+                  onClick={() => setCollapsed({ ...collapsed, [section.key]: !isCollapsed })}
+                >
+                  <span className="ft-group-title">
+                    {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                    {section.icon}
+                    {section.title}
+                  </span>
+                  <span>
+                    {section.routes ? `${section.routes} route${section.routes > 1 ? 's' : ''} · ` : ''}
+                    {summaryOf(section.rows)}
+                  </span>
                 </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '700', color: '#1e293b' }}>{country}</h3>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#64748b' }}>
-                    {groups.length} route{groups.length > 1 ? 's' : ''} • {groups.reduce((sum, g) => sum + g.flights.length, 0)} flight{groups.reduce((sum, g) => sum + g.flights.length, 0) > 1 ? 's' : ''}
-                  </p>
-                </div>
+                {!isCollapsed && section.rows.map(row => renderFlight(row, section.key))}
               </div>
-              
-              {/* Routes in this country */}
-              <div style={{ display: 'grid', gap: '16px', paddingLeft: '20px' }}>
-                {groups.map(group => (
-                  <div key={`${group.origin}-${group.destination}`} style={{ 
-                    border: '1px solid #fde68a', 
-                    borderRadius: '16px', 
-                    padding: '20px',
-                    background: '#fffbeb'
-                  }}>
-                    {/* Route Header */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-                      <div>
-                        <span style={{ fontSize: '18px', fontWeight: 'bold' }}>
-                          {group.origin} → {group.destination}
-                          <a
-                            href={getGoogleFlightsUrl(group.origin, group.destination)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Search on Google Flights"
-                            style={{ display: 'inline-flex', alignItems: 'center', color: '#4285f4', verticalAlign: 'middle', marginLeft: '8px' }}
-                          >
-                            <Search size={16} />
-                          </a>
-                        </span>
-                        <div style={{ color: '#666', fontSize: '13px', marginTop: '4px' }}>
-                          {group.originCity} to {group.destCity}
-                          {group.distance && <span style={{ marginLeft: '10px', color: '#888' }}>• {group.distance.toLocaleString()} mi</span>}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '11px', color: '#92400e', background: '#fef3c7', padding: '4px 8px', borderRadius: '12px' }}>
-                          {group.flights.length} flight{group.flights.length > 1 ? 's' : ''}
-                        </span>
-                        <ArrowLeftRight size={14} style={{ cursor: 'pointer', color: '#666' }} title="Add return flight" onClick={() => handleReverseFlight(group.flights[0])} />
-                        <Copy size={14} style={{ cursor: 'pointer', color: '#666' }} title="Copy route" onClick={() => handleCopyFlight(group.flights[0])} />
-                      </div>
-                    </div>
-
-                    {/* Landmarks */}
-                    {group.featuresCrossed && group.featuresCrossed.length > 0 && (
-                      <div style={{marginBottom: '12px', display:'flex', flexWrap:'wrap', gap:'6px'}}>
-                        {group.featuresCrossed.map(feat => (
-                          <span key={feat} style={{fontSize:'10px', background:'#e0f2f1', color:'#004d40', padding:'3px 6px', borderRadius:'10px', display:'flex', alignItems:'center', gap:'3px', fontWeight:'600'}}>
-                            <Globe size={8}/> {feat}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Individual Flights */}
-                    <div style={{ borderTop: '1px solid #fde68a', paddingTop: '12px' }}>
-                      {group.flights.map((f, idx) => {
-                        const rtMultiplier = f.isRoundTrip ? 2 : 1;
-                        const flightCO2 = getCarbonEstimate(f.distance || 0, f.serviceClass || 'Economy') * rtMultiplier;
-                        const hasMultipleLegs = f.legs && f.legs.length > 1;
-                        return (
-                          <div key={f.id} style={{ padding: '10px 0', borderBottom: idx < group.flights.length - 1 ? '1px solid #fef3c7' : 'none' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                                {f.isRoundTrip ? (
-                                  <span style={{ fontWeight: '600', fontSize: '13px', minWidth: '85px' }}>{formatDate(f.date)} ⇄ {formatDate(f.returnDate)}</span>
-                                ) : (
-                                  <span style={{ fontWeight: '600', fontSize: '13px', minWidth: '85px' }}>{formatDate(f.date)}</span>
-                                )}
-                                {f.isRoundTrip && (
-                                  <span style={{ fontSize: '10px', color: '#16a34a', background: '#dcfce7', padding: '2px 6px', borderRadius: '8px', fontWeight: '600' }}>
-                                    🔄 R/T
-                                  </span>
-                                )}
-                                {hasMultipleLegs && (
-                                  <span style={{ fontSize: '10px', color: '#6366f1', background: '#eef2ff', padding: '2px 6px', borderRadius: '8px', fontWeight: '600' }}>
-                                    {f.legs.length} LEGS{f.isRoundTrip ? ' × 2' : ''}
-                                  </span>
-                                )}
-                                {f.airline && (() => {
-                                  const airlineWebsite = getAirlineWebsite(f.airline);
-                                  return airlineWebsite ? (
-                                    <a
-                                      href={airlineWebsite}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      style={{ 
-                                        fontSize: '11px', 
-                                        color: '#555', 
-                                        background: '#fff', 
-                                        padding: '2px 6px', 
-                                        borderRadius: '6px',
-                                        textDecoration: 'none',
-                                        cursor: 'pointer',
-                                        transition: 'all 0.2s ease',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '3px'
-                                      }}
-                                      onMouseEnter={e => {
-                                        e.currentTarget.style.background = '#3b82f6';
-                                        e.currentTarget.style.color = '#fff';
-                                      }}
-                                      onMouseLeave={e => {
-                                        e.currentTarget.style.background = '#fff';
-                                        e.currentTarget.style.color = '#555';
-                                      }}
-                                      title={`Visit ${f.airline} website`}
-                                    >
-                                      {f.airline}
-                                      <Globe size={9} />
-                                    </a>
-                                  ) : (
-                                    <span style={{ fontSize: '11px', color: '#555', background: '#fff', padding: '2px 6px', borderRadius: '6px' }}>
-                                      {f.airline}
-                                    </span>
-                                  );
-                                })()}
-                                {f.aircraftType && <span style={{ fontSize: '11px', color: '#888' }}>{f.aircraftType}</span>}
-                                <span style={{ 
-                                  fontSize: '10px', 
-                                  padding: '2px 6px', 
-                                  borderRadius: '6px',
-                                  background: f.serviceClass === 'Economy' ? '#fef3c7' : f.serviceClass === 'Business' ? '#dbeafe' : f.serviceClass === 'First' ? '#fef9c3' : '#dcfce7',
-                                  color: f.serviceClass === 'Economy' ? '#92400e' : f.serviceClass === 'Business' ? '#1e40af' : f.serviceClass === 'First' ? '#854d0e' : '#166534'
-                                }}>
-                                  {f.serviceClass === 'Economy' ? '🐔' : f.serviceClass === 'Business' ? '💼' : f.serviceClass === 'First' ? '👑' : '💺'} {f.serviceClass === 'Economy' ? 'Chicken' : f.serviceClass}
-                                </span>
-                                <span style={{ fontSize: '10px', color: '#dc2626', background: '#fef2f2', padding: '2px 6px', borderRadius: '6px' }}>
-                                  <CloudRain size={10} style={{verticalAlign: 'middle'}}/> {Math.round(flightCO2)} kg
-                                </span>
-                                {f.paymentAmount && (
-                                  <span style={{ fontSize: '10px', color: f.paymentType === 'miles' ? '#2563eb' : '#16a34a', background: f.paymentType === 'miles' ? '#eff6ff' : '#f0fdf4', padding: '2px 6px', borderRadius: '6px' }}>
-                                    {f.paymentType === 'miles' ? `✈️ ${parseInt(f.paymentAmount).toLocaleString()} mi` : `💵 $${parseFloat(f.paymentAmount).toLocaleString()}`}
-                                  </span>
-                                )}
-                              </div>
-                              <div style={{ display: 'flex', gap: '8px' }}>
-                                <FileText size={14} style={{ cursor: 'pointer', color: f.notes ? '#6366f1' : '#bbb' }} title={f.notes ? 'View/edit notes' : 'Add notes'} onClick={() => openNotes(f)} />
-                                <Edit2 size={14} style={{ cursor: 'pointer', color: '#888' }} role="button" aria-label="Edit flight" onClick={() => handleEditFlight(f)} />
-                                <Trash2 size={14} style={{ cursor: 'pointer', color: '#ef4444' }} role="button" aria-label="Delete flight" onClick={() => handleDeleteFlight(f.id)} />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Flight List - By Continent */}
-      {sortMode === 'continent' && (
-        <div style={{ display: 'grid', gap: '24px' }}>
-          {groupedByContinent.map(({ continent, groups }) => (
-            <div key={continent}>
-              {/* Continent Header */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                marginBottom: '16px',
-                paddingBottom: '12px',
-                borderBottom: '2px solid #bfdbfe'
-              }}>
-                <div style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  <Globe size={20} color="#fff" />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '700', color: '#1e293b' }}>{continent}</h3>
-                  <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#64748b' }}>
-                    {groups.length} route{groups.length > 1 ? 's' : ''} • {groups.reduce((sum, g) => sum + g.flights.length, 0)} flight{groups.reduce((sum, g) => sum + g.flights.length, 0) > 1 ? 's' : ''}
-                  </p>
-                </div>
-              </div>
-              
-              {/* Routes in this continent */}
-              <div style={{ display: 'grid', gap: '16px', paddingLeft: '20px' }}>
-                {groups.map(group => (
-                  <div key={`${group.origin}-${group.destination}`} style={{ 
-                    border: '1px solid #bfdbfe', 
-                    borderRadius: '16px', 
-                    padding: '20px',
-                    background: '#eff6ff'
-                  }}>
-                    {/* Route Header */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-                      <div>
-                        <span style={{ fontSize: '18px', fontWeight: 'bold' }}>
-                          {group.origin} → {group.destination}
-                          <a
-                            href={getGoogleFlightsUrl(group.origin, group.destination)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Search on Google Flights"
-                            style={{ display: 'inline-flex', alignItems: 'center', color: '#4285f4', verticalAlign: 'middle', marginLeft: '8px' }}
-                          >
-                            <Search size={16} />
-                          </a>
-                        </span>
-                        <div style={{ color: '#666', fontSize: '13px', marginTop: '4px' }}>
-                          {group.originCity} to {group.destCity}
-                          {group.distance && <span style={{ marginLeft: '10px', color: '#888' }}>• {group.distance.toLocaleString()} mi</span>}
-                        </div>
-                        {(group.originCountry || group.destCountry) && (
-                          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                            🏳️ {[group.originCountry, group.destCountry].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' ↔ ')}
-                          </div>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '11px', color: '#1e40af', background: '#dbeafe', padding: '4px 8px', borderRadius: '12px' }}>
-                          {group.flights.length} flight{group.flights.length > 1 ? 's' : ''}
-                        </span>
-                        <ArrowLeftRight size={14} style={{ cursor: 'pointer', color: '#666' }} title="Add return flight" onClick={() => handleReverseFlight(group.flights[0])} />
-                        <Copy size={14} style={{ cursor: 'pointer', color: '#666' }} title="Copy route" onClick={() => handleCopyFlight(group.flights[0])} />
-                      </div>
-                    </div>
-
-                    {/* Landmarks */}
-                    {group.featuresCrossed && group.featuresCrossed.length > 0 && (
-                      <div style={{marginBottom: '12px', display:'flex', flexWrap:'wrap', gap:'6px'}}>
-                        {group.featuresCrossed.map(feat => (
-                          <span key={feat} style={{fontSize:'10px', background:'#e0f2f1', color:'#004d40', padding:'3px 6px', borderRadius:'10px', display:'flex', alignItems:'center', gap:'3px', fontWeight:'600'}}>
-                            <Globe size={8}/> {feat}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Individual Flights */}
-                    <div style={{ borderTop: '1px solid #bfdbfe', paddingTop: '12px' }}>
-                      {group.flights.map((f, idx) => {
-                        const rtMultiplier = f.isRoundTrip ? 2 : 1;
-                        const flightCO2 = getCarbonEstimate(f.distance || 0, f.serviceClass || 'Economy') * rtMultiplier;
-                        const hasMultipleLegs = f.legs && f.legs.length > 1;
-                        return (
-                          <div key={f.id} style={{ padding: '10px 0', borderBottom: idx < group.flights.length - 1 ? '1px solid #dbeafe' : 'none' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                                {f.isRoundTrip ? (
-                                  <span style={{ fontWeight: '600', fontSize: '13px', minWidth: '85px' }}>{formatDate(f.date)} ⇄ {formatDate(f.returnDate)}</span>
-                                ) : (
-                                  <span style={{ fontWeight: '600', fontSize: '13px', minWidth: '85px' }}>{formatDate(f.date)}</span>
-                                )}
-                                {f.isRoundTrip && (
-                                  <span style={{ fontSize: '10px', color: '#16a34a', background: '#dcfce7', padding: '2px 6px', borderRadius: '8px', fontWeight: '600' }}>
-                                    🔄 R/T
-                                  </span>
-                                )}
-                                {hasMultipleLegs && (
-                                  <span style={{ fontSize: '10px', color: '#6366f1', background: '#eef2ff', padding: '2px 6px', borderRadius: '8px', fontWeight: '600' }}>
-                                    {f.legs.length} LEGS{f.isRoundTrip ? ' × 2' : ''}
-                                  </span>
-                                )}
-                                {f.airline && (() => {
-                                  const airlineWebsite = getAirlineWebsite(f.airline);
-                                  return airlineWebsite ? (
-                                    <a
-                                      href={airlineWebsite}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      style={{ 
-                                        fontSize: '11px', 
-                                        color: '#555', 
-                                        background: '#fff', 
-                                        padding: '2px 6px', 
-                                        borderRadius: '6px',
-                                        textDecoration: 'none',
-                                        cursor: 'pointer',
-                                        transition: 'all 0.2s ease',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '3px'
-                                      }}
-                                      onMouseEnter={e => {
-                                        e.currentTarget.style.background = '#3b82f6';
-                                        e.currentTarget.style.color = '#fff';
-                                      }}
-                                      onMouseLeave={e => {
-                                        e.currentTarget.style.background = '#fff';
-                                        e.currentTarget.style.color = '#555';
-                                      }}
-                                      title={`Visit ${f.airline} website`}
-                                    >
-                                      {f.airline}
-                                      <Globe size={9} />
-                                    </a>
-                                  ) : (
-                                    <span style={{ fontSize: '11px', color: '#555', background: '#fff', padding: '2px 6px', borderRadius: '6px' }}>
-                                      {f.airline}
-                                    </span>
-                                  );
-                                })()}
-                                {f.aircraftType && <span style={{ fontSize: '11px', color: '#888' }}>{f.aircraftType}</span>}
-                                <span style={{ 
-                                  fontSize: '10px', 
-                                  padding: '2px 6px', 
-                                  borderRadius: '6px',
-                                  background: f.serviceClass === 'Economy' ? '#fef3c7' : f.serviceClass === 'Business' ? '#dbeafe' : f.serviceClass === 'First' ? '#fef9c3' : '#dcfce7',
-                                  color: f.serviceClass === 'Economy' ? '#92400e' : f.serviceClass === 'Business' ? '#1e40af' : f.serviceClass === 'First' ? '#854d0e' : '#166534'
-                                }}>
-                                  {f.serviceClass === 'Economy' ? '🐔' : f.serviceClass === 'Business' ? '💼' : f.serviceClass === 'First' ? '👑' : '💺'} {f.serviceClass === 'Economy' ? 'Chicken' : f.serviceClass}
-                                </span>
-                                <span style={{ fontSize: '10px', color: '#dc2626', background: '#fef2f2', padding: '2px 6px', borderRadius: '6px' }}>
-                                  <CloudRain size={10} style={{verticalAlign: 'middle'}}/> {Math.round(flightCO2)} kg
-                                </span>
-                                {f.paymentAmount && (
-                                  <span style={{ fontSize: '10px', color: f.paymentType === 'miles' ? '#2563eb' : '#16a34a', background: f.paymentType === 'miles' ? '#eff6ff' : '#f0fdf4', padding: '2px 6px', borderRadius: '6px' }}>
-                                    {f.paymentType === 'miles' ? `✈️ ${parseInt(f.paymentAmount).toLocaleString()} mi` : `💵 $${parseFloat(f.paymentAmount).toLocaleString()}`}
-                                  </span>
-                                )}
-                              </div>
-                              <div style={{ display: 'flex', gap: '8px' }}>
-                                <FileText size={14} style={{ cursor: 'pointer', color: f.notes ? '#6366f1' : '#bbb' }} title={f.notes ? 'View/edit notes' : 'Add notes'} onClick={() => openNotes(f)} />
-                                <Edit2 size={14} style={{ cursor: 'pointer', color: '#888' }} role="button" aria-label="Edit flight" onClick={() => handleEditFlight(f)} />
-                                <Trash2 size={14} style={{ cursor: 'pointer', color: '#ef4444' }} role="button" aria-label="Delete flight" onClick={() => handleDeleteFlight(f.id)} />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -1322,21 +413,21 @@ const FlightListSection = ({
           zIndex: 1100
         }}>
           <div style={{
-            background: '#fff', padding: '28px', borderRadius: '20px',
+            background: 'var(--surface)', padding: '28px', borderRadius: '20px',
             width: '480px', maxWidth: '95vw', boxShadow: '0 20px 60px rgba(0,0,0,0.2)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#1e293b' }}>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#e8eef2' }}>
                   Flight Notes
                 </h3>
                 {notesFlight && (
-                  <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b' }}>
+                  <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#aab6c0' }}>
                     {notesFlight.origin} → {notesFlight.destination} · {formatDate(notesFlight.date)}
                   </p>
                 )}
               </div>
-              <X size={20} style={{ cursor: 'pointer', color: '#94a3b8' }} onClick={closeNotes} />
+              <X size={20} style={{ cursor: 'pointer', color: '#7d8a95' }} onClick={closeNotes} />
             </div>
             <textarea
               value={notesDraft}
@@ -1344,15 +435,15 @@ const FlightListSection = ({
               placeholder="Add personal notes about this flight…"
               style={{
                 width: '100%', height: '180px', resize: 'vertical',
-                border: '1px solid #e2e8f0', borderRadius: '10px',
+                border: '1px solid var(--border)', borderRadius: '10px',
                 padding: '12px', fontSize: '14px', lineHeight: '1.5',
-                fontFamily: 'inherit', color: '#1e293b', outline: 'none',
+                fontFamily: 'inherit', color: '#e8eef2', outline: 'none',
                 boxSizing: 'border-box'
               }}
               autoFocus
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-              <span style={{ fontSize: '12px', color: notesDraft.length >= MAX_NOTES_LENGTH ? '#dc2626' : '#94a3b8' }}>
+              <span style={{ fontSize: '12px', color: notesDraft.length >= MAX_NOTES_LENGTH ? '#e76a6a' : '#7d8a95' }}>
                 {notesDraft.length} / {MAX_NOTES_LENGTH}
               </span>
               <div style={{ display: 'flex', gap: '10px' }}>
@@ -1360,8 +451,8 @@ const FlightListSection = ({
                   onClick={closeNotes}
                   style={{
                     padding: '8px 16px', borderRadius: '8px',
-                    border: '1px solid #e2e8f0', background: '#f8fafc',
-                    color: '#64748b', fontSize: '13px', cursor: 'pointer'
+                    border: '1px solid var(--border)', background: 'var(--surface)',
+                    color: '#aab6c0', fontSize: '13px', cursor: 'pointer'
                   }}
                 >
                   Cancel
@@ -1370,7 +461,7 @@ const FlightListSection = ({
                   onClick={saveNotes}
                   style={{
                     padding: '8px 20px', borderRadius: '8px',
-                    border: 'none', background: '#6366f1',
+                    border: 'none', background: '#3539e9',
                     color: '#fff', fontSize: '13px', fontWeight: '600', cursor: 'pointer'
                   }}
                 >

@@ -43,7 +43,7 @@ const FAKE_GSI = `window.google = window.google || {}; window.google.accounts = 
   hasGrantedAllScopes: () => true,
   revoke: (t, cb) => { window.__revoked = t; if (cb) cb(); } } };`;
 
-const types = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const srv = http.createServer((q, r) => {
   let p = path.join(root, decodeURIComponent(q.url.split('?')[0]));
   if (p.endsWith('/')) p += 'index.html';
@@ -424,7 +424,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   const classCard = page.locator('[data-stat="miles-by-class"]');
   const classText = (await classCard.count()) ? (await classCard.innerText()).replace(/\s+/g, ' ') : '';
   const classMiles = (classText.match(/([\d,]+) mi/g) || []).reduce((sum, m) => sum + Number(m.replace(/[^\d]/g, '')), 0);
-  const totalMilesShown = Number((((await page.innerText('body')).match(/([\d,]+)\s*TOTAL MILES/) || [])[1] || '0').replace(/,/g, ''));
+  const totalMilesShown = Number(((await page.locator('[data-stat="miles"] [data-stat-value]').first().innerText().catch(() => '0')) || '0').replace(/[^\d]/g, ''));
   await classCard.scrollIntoViewIfNeeded().catch(() => {});
   await shot('8d-miles-by-class');
   check('the miles-by-class card adds up to total miles', classMiles > 0 && Math.abs(classMiles - totalMilesShown) <= 2 && /Business/.test(classText) && /Chicken/.test(classText), `${classText} | total ${totalMilesShown}`);
@@ -441,7 +441,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await page.locator('[data-app-dialog] button').last().click().catch(() => {});
   }
 
-  const countFlights = async () => Number(((await page.innerText('body')).match(/(\d+)\s*TOTAL FLIGHTS/) || [])[1]);
+  const countFlights = async () => Number((await page.locator('[data-stat="flights"] [data-stat-value]').first().innerText().catch(() => 'NaN')).replace(/[^\d]/g, ''));
   const before = await countFlights();
   await page.locator('[aria-label="Delete flight"]').first().click();
   await dialog.waitFor({ timeout: 5000 }).catch(() => {});
@@ -468,8 +468,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'passengers', allDescendants: true }] } }) })).json())
     .filter(r => r.document).map(r => r.document);
   const leaderboardEntries = async () => ((await (await fetch(`${DOCS}/publicStats`, admin)).json()).documents || []);
-  const finderSwitch = page.locator('input[type="checkbox"][style*="rgb(22, 163, 74)"]').first();
-  const contestSwitch = page.locator('input[type="checkbox"][style*="rgb(245, 158, 11)"]').first();
+  const finderSwitch = page.locator('[data-finder-switch]').first();
+  const contestSwitch = page.locator('[data-contest-switch]').first();
 
   await finderSwitch.click();
   await page.waitForTimeout(2500);

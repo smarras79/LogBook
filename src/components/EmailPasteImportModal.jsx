@@ -59,22 +59,22 @@ const EmailPasteImportModal = ({ onCancel, onImport, onOutlook }) => {
       <form onSubmit={submit} style={{ ...modalContent, width: 'min(560px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
         <h2 id="paste-import-title" style={{ margin: '0 0 6px 0', fontSize: '20px', fontWeight: 600 }}>Add flights from any email</h2>
         {onOutlook && (
-          <div data-outlook-option style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '12px', margin: '8px 0 14px 0' }}>
-            <div style={{ flex: 1, minWidth: '200px', fontSize: '13px', color: '#1e3a8a', lineHeight: 1.45 }}>
+          <div data-outlook-option style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', background: 'hsla(190, 75%, 55%, 0.10)', border: '1px solid hsla(190, 75%, 55%, 0.35)', borderRadius: '10px', padding: '12px', margin: '8px 0 14px 0' }}>
+            <div style={{ flex: 1, minWidth: '200px', fontSize: '13px', color: '#81d3e4', lineHeight: 1.45 }}>
               <strong>Outlook, Hotmail, Live or Microsoft 365?</strong><br />
               Let LogBook find the flight emails in your mailbox, like the Gmail import.
             </div>
-            <button type="button" onClick={onOutlook} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', border: 'none', background: '#0f6cbd', color: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}>
+            <button type="button" onClick={onOutlook} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', border: 'none', background: '#15a4c1', color: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}>
               <Mail size={16} /> Search my Outlook mailbox
             </button>
           </div>
         )}
-        <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#555', lineHeight: 1.5 }}>
+        <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#e8eef2', lineHeight: 1.5 }}>
           {onOutlook ? 'Any other mailbox (Yahoo, iCloud, Proton, work mail…)' : 'For Outlook, Yahoo, iCloud, Proton or a work mailbox'}: open the booking confirmation,
           copy its text and paste it here, or drop the saved email file (.eml).
         </p>
 
-        <div style={{ display: 'flex', gap: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '10px', padding: '12px', marginBottom: '14px', fontSize: '12.5px', color: '#166534', lineHeight: 1.5 }}>
+        <div style={{ display: 'flex', gap: '10px', background: 'hsla(138, 75%, 55%, 0.10)', border: '1px solid hsla(158, 75%, 55%, 0.35)', borderRadius: '10px', padding: '12px', marginBottom: '14px', fontSize: '12.5px', color: '#81e4c0', lineHeight: 1.5 }}>
           <ShieldCheck size={20} style={{ flexShrink: 0, marginTop: '1px' }} />
           <div>
             What you paste or drop is read <strong>only inside this browser</strong> and is never uploaded.
@@ -87,7 +87,7 @@ const EmailPasteImportModal = ({ onCancel, onImport, onOutlook }) => {
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          style={{ border: `2px dashed ${dragging ? '#2563eb' : '#cbd5e1'}`, background: dragging ? '#eff6ff' : '#fff', borderRadius: '12px', padding: '10px', marginBottom: '12px' }}
+          style={{ border: `2px dashed ${dragging ? '#30c9e8' : '#232a33'}`, background: dragging ? 'hsla(190, 75%, 55%, 0.10)' : '#10141a', borderRadius: '12px', padding: '10px', marginBottom: '12px' }}
         >
           <label htmlFor="paste-import-text" style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>Email text</label>
           <textarea
@@ -97,10 +97,10 @@ const EmailPasteImportModal = ({ onCancel, onImport, onOutlook }) => {
             placeholder="Paste the booking confirmation here…"
             rows={7}
             autoFocus
-            style={{ width: '100%', boxSizing: 'border-box', padding: '10px', border: '1px solid #ddd', borderRadius: '8px', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical' }}
+            style={{ width: '100%', boxSizing: 'border-box', padding: '10px', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical' }}
           />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px', flexWrap: 'wrap', fontSize: '12.5px', color: '#64748b' }}>
-            <button type="button" onClick={() => picker.current && picker.current.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', border: '1px solid #cbd5e1', background: '#f8fafc', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '12.5px', color: '#334155' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px', flexWrap: 'wrap', fontSize: '12.5px', color: '#aab6c0' }}>
+            <button type="button" onClick={() => picker.current && picker.current.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '12.5px', color: '#e8eef2' }}>
               <Upload size={14} /> Choose email files
             </button>
             <span>or drop .eml files here (up to {MAX_EMAIL_FILES})</span>
@@ -118,10 +118,10 @@ const EmailPasteImportModal = ({ onCancel, onImport, onOutlook }) => {
           {files.length > 0 && (
             <ul style={{ listStyle: 'none', margin: '10px 0 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
               {files.map((f, i) => (
-                <li key={`${f.name}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', background: '#f1f5f9', borderRadius: '6px', padding: '5px 8px' }}>
-                  <FileText size={14} style={{ flexShrink: 0, color: '#475569' }} />
+                <li key={`${f.name}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', background: 'var(--surface)', borderRadius: '6px', padding: '5px 8px' }}>
+                  <FileText size={14} style={{ flexShrink: 0, color: '#e8eef2' }} />
                   <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
-                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: '#64748b', display: 'flex' }}>
+                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: '#aab6c0', display: 'flex' }}>
                     <X size={14} />
                   </button>
                 </li>
@@ -131,14 +131,14 @@ const EmailPasteImportModal = ({ onCancel, onImport, onOutlook }) => {
         </div>
 
         {notes.length > 0 && (
-          <div role="alert" style={{ color: '#b45309', fontSize: '12.5px', marginBottom: '12px', lineHeight: 1.5 }}>
+          <div role="alert" style={{ color: '#f7a96e', fontSize: '12.5px', marginBottom: '12px', lineHeight: 1.5 }}>
             {notes.map((n, i) => <div key={i}>{n}</div>)}
           </div>
         )}
 
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onCancel} style={{ padding: '10px 20px', border: '1px solid #ddd', background: '#fff', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>Cancel</button>
-          <button type="submit" disabled={nothing || busy} style={{ padding: '10px 20px', border: 'none', background: '#2563eb', color: '#fff', borderRadius: '8px', cursor: nothing || busy ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: nothing || busy ? 0.6 : 1 }}>
+          <button type="button" onClick={onCancel} style={{ padding: '10px 20px', border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>Cancel</button>
+          <button type="submit" disabled={nothing || busy} style={{ padding: '10px 20px', border: 'none', background: '#29c7e7', color: '#fff', borderRadius: '8px', cursor: nothing || busy ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: nothing || busy ? 0.6 : 1 }}>
             {busy ? 'Reading…' : 'Find flights'}
           </button>
         </div>
