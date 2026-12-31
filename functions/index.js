@@ -175,8 +175,17 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
   if (!user.email) throw new HttpsError('failed-precondition', 'This account has no email address.');
   if (user.emailVerified) throw new HttpsError('failed-precondition', 'This address is already confirmed.');
 
-  const smtpUser = SMTP_USER.value();
-  const smtpPass = SMTP_PASS.value();
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = Number(process.env.SMTP_PORT) || 465;
+  // Forgiving about how the two secrets were typed: stray spaces or line
+  // breaks, an app password with the spaces Google displays it with, a Gmail
+  // login without "@gmail.com".
+  let smtpUser = String(SMTP_USER.value() || '').trim();
+  let smtpPass = String(SMTP_PASS.value() || '').trim();
+  if (host === 'smtp.gmail.com') {
+    smtpPass = smtpPass.replace(/\s+/g, '');
+    if (smtpUser && smtpUser.toLowerCase() !== 'none' && !smtpUser.includes('@')) smtpUser += '@gmail.com';
+  }
   // "none" is the placeholder to use while no mail account is set up yet.
   const unset = (value) => !value || value.trim().toLowerCase() === 'none';
   if (unset(smtpUser) || unset(smtpPass)) throw new HttpsError('unavailable', 'Email sending is not set up.');
@@ -203,8 +212,6 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
   if (!code) throw new HttpsError('internal', 'Could not create the confirmation link.');
   const link = `${site}?mode=verifyEmail&oobCode=${encodeURIComponent(code)}`;
 
-  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
-  const port = Number(process.env.SMTP_PORT) || 465;
   const local = host === '127.0.0.1' || host === 'localhost';
   const transport = nodemailer.createTransport({
     host, port,
@@ -213,11 +220,16 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
     auth: { user: smtpUser, pass: smtpPass },
     connectionTimeout: 10000, socketTimeout: 15000,
   });
-  const from = process.env.SMTP_FROM || smtpUser;
+  const from = (process.env.SMTP_FROM || smtpUser).trim();
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(from) && !local) {
+    console.error('confirmation email not sent: the sending address (SMTP_USER or SMTP_FROM) is not an email address');
+    throw new HttpsError('unavailable', 'Email sending is not set up correctly.');
+  }
   try {
     await transport.sendMail({ from: { name: 'LogBook', address: from }, to: user.email, ...confirmationEmail(link) });
   } catch (e) {
-    console.error('confirmation email not sent:', e && e.code ? e.code : 'error');
+    // (codes only: the server's reply text can contain email addresses)
+    console.error('confirmation email not sent:', (e && e.code) || 'error', 'during', (e && e.command) || '?', 'reply code', (e && e.responseCode) || '?');
     throw new HttpsError('unavailable', 'The confirmation email could not be sent.');
   }
   return { sent: true };
