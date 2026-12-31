@@ -204,14 +204,6 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
     tx.set(limitRef, { lastSentAt: now, day: today, count: count + 1 });
   });
 
-  // The link goes to one of the site's own addresses, never to a caller-chosen one.
-  const asked = request.data && request.data.site;
-  const site = SITE_URLS.includes(asked) ? asked : SITE_URLS[0];
-  const firebaseLink = await getAuth().generateEmailVerificationLink(user.email, { url: site });
-  const code = new URL(firebaseLink).searchParams.get('oobCode');
-  if (!code) throw new HttpsError('internal', 'Could not create the confirmation link.');
-  const link = `${site}?mode=verifyEmail&oobCode=${encodeURIComponent(code)}`;
-
   const local = host === '127.0.0.1' || host === 'localhost';
   const transport = nodemailer.createTransport({
     host, port,
@@ -225,6 +217,36 @@ exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3,
     console.error('confirmation email not sent: the sending address (SMTP_USER or SMTP_FROM) is not an email address');
     throw new HttpsError('unavailable', 'Email sending is not set up correctly.');
   }
+
+  // Check the mail account before asking Firebase for a link: Firebase allows
+  // few links per address, and one used up here would also stop the plain
+  // email that the site falls back to when this function cannot send.
+  try {
+    await transport.verify();
+  } catch (e) {
+    console.error('confirmation email not sent: the mail account was refused:', (e && e.code) || 'error', 'reply code', (e && e.responseCode) || '?');
+    throw new HttpsError('unavailable', 'The mail account could not be used.');
+  }
+
+  // The link goes to one of the site's own addresses, never to a caller-chosen one.
+  const asked = request.data && request.data.site;
+  const site = SITE_URLS.includes(asked) ? asked : SITE_URLS[0];
+  let firebaseLink;
+  try {
+    firebaseLink = await getAuth().generateEmailVerificationLink(user.email, { url: site });
+  } catch (e) {
+    // Firebase limits how many confirmation links one address may be sent in
+    // a short time; its own email would be refused for the same reason.
+    if (/TOO_MANY_ATTEMPTS/.test(String(e && e.message))) {
+      throw new HttpsError('resource-exhausted', 'Too many confirmation emails were requested for this address. Please wait a while before asking for another.');
+    }
+    console.error('confirmation link not created:', (e && e.code) || 'error');
+    throw new HttpsError('unavailable', 'The confirmation link could not be created.');
+  }
+  const code = new URL(firebaseLink).searchParams.get('oobCode');
+  if (!code) throw new HttpsError('internal', 'Could not create the confirmation link.');
+  const link = `${site}?mode=verifyEmail&oobCode=${encodeURIComponent(code)}`;
+
   try {
     await transport.sendMail({ from: { name: 'LogBook', address: from }, to: user.email, ...confirmationEmail(link) });
   } catch (e) {

@@ -42,5 +42,7 @@ export const sendConfirmationEmail = async (user) => {
     if (!/continue-uri|invalid-continue|unauthorized-domain/.test((e && e.code) || '')) throw e;
     await sendEmailVerification(user);
   }
+  // (a refusal for asking too often, auth/too-many-requests, is passed on:
+  // the page then asks the user to wait)
   return { via: 'firebase' };
 };

@@ -1050,7 +1050,11 @@ const FlightTracker = () => {
         showToast('Confirmation email sent', { detail: `Open the link we sent to ${cred.user.email}. If it is not in your inbox, check your spam folder.`, duration: 9000 });
       } catch (e) {
         console.error('Could not send the confirmation email:', e.code || e.message);
-        showAlert(`Your account was created, but the confirmation email could not be sent${e.code ? ` (${e.code})` : ''}. Use "Resend email" in the bar at the top of the page in a moment.`, { tone: 'warning', title: 'Confirmation email' });
+        const tooMany = e.code === 'auth/too-many-requests' || e.code === 'functions/resource-exhausted';
+        showAlert(tooMany
+          ? 'Your account was created, but too many confirmation emails were requested for this address in a short time. Wait about 15 minutes, then use "Resend email" in the bar at the top of the page.'
+          : `Your account was created, but the confirmation email could not be sent${e.code ? ` (${e.code})` : ''}. Use "Resend email" in the bar at the top of the page in a moment.`,
+          { tone: 'warning', title: 'Confirmation email' });
       }
       setShowAuthModal(false);
       setAuthEmail('');
