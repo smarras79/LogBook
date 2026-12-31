@@ -6,6 +6,8 @@ import {
   connectAuthEmulator
 } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { APP_CHECK_SITE_KEY } from './appCheck';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBN3khxqaQpC8Ws9EQ7syvnPC_rLasMOL0",
@@ -19,6 +21,16 @@ const firebaseConfig = {
 
 // Initialize Firebase
 export const app = initializeApp(firebaseConfig);
+
+// App Check must start before the first request to Firebase.
+if (APP_CHECK_SITE_KEY && import.meta.env.VITE_USE_EMULATORS !== '1') {
+  try {
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  } catch (e) {
+    console.error('App Check could not start:', e.code || e.message);
+  }
+}
+
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 

@@ -6,21 +6,47 @@ import react from '@vitejs/plugin-react';
 // may load code from or talk to, so that an injected script could neither run
 // nor send anything (a Gmail token, a logbook) to another server.
 // GitHub Pages cannot send response headers, hence the <meta> tag.
+//
+// Every entry is a specific service the site uses, and script sources are
+// limited to the folders the libraries are served from, not whole Google
+// hosts (which also serve endpoints that can be abused to run other code).
 const contentSecurityPolicy = (emulators) => [
   "default-src 'self'",
-  // Google sign-in (GIS + Firebase popup helper) and, on demand, Google Maps
-  "script-src 'self' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://maps.googleapis.com",
+  'script-src ' + [
+    "'self'",
+    'https://accounts.google.com/gsi/',            // Google sign-in for the Gmail import
+    'https://apis.google.com/js/',                 // Firebase "Continue with Google" popup helper…
+    'https://apis.google.com/_/scs/',              // …and the parts it loads
+    'https://maps.googleapis.com/maps/api/',       // Google Maps (landmark names), loaded on demand…
+    'https://maps.googleapis.com/maps-api-v3/',    // …and its modules
+    'https://www.google.com/recaptcha/',           // App Check (reCAPTCHA)…
+    'https://www.gstatic.com/recaptcha/',          // …and its code
+  ].join(' '),
   // React sets style attributes, which needs 'unsafe-inline' for styles only
-  "style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: https://*.googleusercontent.com https://*.gstatic.com https://*.googleapis.com",
-  // Firebase (sign-in, database), Gmail and Maps are all under googleapis.com
-  // (cloudfunctions.net: the admin-only "delete user" function)
-  "connect-src 'self' https://*.googleapis.com https://accounts.google.com https://*.gstatic.com https://us-central1-flightlog-82a3c.cloudfunctions.net" +
-    // Outlook import: Microsoft sign-in (token request) and the mailbox API
-    ' https://login.microsoftonline.com https://graph.microsoft.com' +
-    (emulators ? ' http://127.0.0.1:9099 http://127.0.0.1:8085 http://127.0.0.1:5001' : ''),
-  "frame-src https://accounts.google.com https://flightlog-82a3c.firebaseapp.com",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/",
+  "font-src 'self'",
+  "img-src 'self' data: https://*.googleusercontent.com https://maps.gstatic.com https://maps.googleapis.com",
+  'connect-src ' + [
+    "'self'",
+    'https://identitytoolkit.googleapis.com',      // Firebase sign-in
+    'https://securetoken.googleapis.com',          // Firebase session refresh
+    'https://firestore.googleapis.com',            // the database
+    'https://us-central1-flightlog-82a3c.cloudfunctions.net', // the site's own server functions
+    'https://content-firebaseappcheck.googleapis.com',        // App Check
+    'https://www.google.com/recaptcha/',           // App Check (reCAPTCHA)
+    'https://accounts.google.com/gsi/',            // Google sign-in for the Gmail import
+    'https://oauth2.googleapis.com/revoke',        // handing the Gmail permission back after a scan
+    'https://accounts.google.com/o/oauth2/revoke', // (the address older versions of Google's library use for it)
+    'https://gmail.googleapis.com/gmail/v1/users/me/', // Gmail import (read-only)
+    'https://maps.googleapis.com',                 // Google Maps
+    'https://login.microsoftonline.com/common/oauth2/v2.0/', // Outlook import: sign-in
+    'https://graph.microsoft.com/v1.0/',           // Outlook import: mailbox (read-only)
+    ...(emulators ? ['http://127.0.0.1:9099', 'http://127.0.0.1:8085', 'http://127.0.0.1:5001'] : []),
+  ].join(' '),
+  // sign-in windows, and the invisible reCAPTCHA frame of App Check
+  "frame-src https://accounts.google.com/gsi/ https://flightlog-82a3c.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
+  "worker-src 'self'",
+  "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -41,7 +67,8 @@ const cspPlugin = () => ({
 
 // The site is published at https://smarras79.github.io/LogBook/
 export default defineConfig({
-  base: '/LogBook/',
+  // (with a domain of its own, build with VITE_BASE=/ — see README, "Own domain")
+  base: process.env.VITE_BASE || '/LogBook/',
   plugins: [react(), cspPlugin()],
   server: { port: 3000, open: true },
   build: {

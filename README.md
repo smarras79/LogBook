@@ -436,6 +436,26 @@ npx firebase emulators:exec --only firestore --project demo-logbook "node script
 
 Full browser run with a fake mailbox against the emulators: see the header of `scripts/e2e.js`.
 
+### Own domain
+
+`smarras79.github.io` is shared by every GitHub Pages site of the account, and browsers treat all of them as one site: a script on any of them could read LogBook's saved sign-in. Giving LogBook a domain of its own removes that. It needs a domain you own (about 10–15 USD a year):
+
+1. At the domain's DNS provider, add a `CNAME` record for e.g. `logbook.yourdomain.com` pointing to `smarras79.github.io`.
+2. GitHub → repository → Settings → Pages → Custom domain: enter it, wait for the check, tick **Enforce HTTPS**.
+3. Add a file `public/CNAME` containing just the domain, and deploy with `VITE_BASE=/ npm run deploy`.
+4. Add the domain where the old address is listed: Firebase console → Authentication → Settings → Authorized domains; Google Cloud console → the OAuth client's JavaScript origins, and the Maps key's website restrictions; the Microsoft app's redirect URI; the reCAPTCHA key's domains.
+5. Put `SITE_URL=https://logbook.yourdomain.com/` in `functions/.env` and run `npx firebase deploy --only functions` (the confirmation email then links to the new address).
+
+### App Check
+
+App Check makes Firebase refuse requests that do not come from this website running in a real browser, which stops scripts from using the site's public keys to query the database in bulk. It is off until you set it up:
+
+1. Google Cloud console (project `flightlog-82a3c`) → Security → reCAPTCHA → **Create key**: type *Website*, domains `smarras79.github.io` and `localhost`. Copy the key ID.
+2. Firebase console → App Check → Apps → your web app → **reCAPTCHA Enterprise** → paste the key ID → Save.
+3. Paste the same key ID into `src/config/appCheck.js` (`CONFIGURED_SITE_KEY`) and run `npm run deploy`.
+4. Use the site for a day, then check Firebase console → App Check → APIs: once nearly all requests show as verified, press **Enforce** for Cloud Firestore and for Authentication.
+5. For the Cloud Functions, create `functions/.env` containing `ENFORCE_APP_CHECK=true` and run `npx firebase deploy --only functions`.
+
 ### Confirmation email with a button
 
 New password accounts get a "Confirm my email" message. It is sent by the `sendVerificationEmail` Cloud Function through a mail account you configure once; its button opens the site directly, which confirms the address and shows the logbook. If the function or the mail account is missing, Firebase's own plain confirmation email is sent instead.

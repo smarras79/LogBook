@@ -1313,6 +1313,13 @@ const FlightTracker = () => {
     } finally {
       // Hand the token back so it cannot be reused after the scan.
       try { window.google.accounts.oauth2.revoke(accessToken, () => {}); } catch (e) { /* ignore */ }
+      // …and directly as well, so that it does not depend on how Google's
+      // library does it. (The answer cannot be read; revoking twice is harmless.)
+      fetch('https://oauth2.googleapis.com/revoke', {
+        method: 'POST', mode: 'no-cors',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `token=${encodeURIComponent(accessToken)}`,
+      }).catch(() => {});
       finishGmailImport();
     }
   };

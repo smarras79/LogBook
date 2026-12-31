@@ -14,6 +14,11 @@ const { getFirestore } = require('firebase-admin/firestore');
 
 initializeApp();
 
+// When App Check is set up for the site (README: "App Check"), put
+// ENFORCE_APP_CHECK=true in functions/.env: the functions then refuse calls
+// that do not come from the website itself.
+const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === 'true';
+
 const PRIMARY_ADMIN_EMAIL = 'simone.marras@gmail.com';
 
 // Same key the website uses for the passenger finder (src/utils/flights.js).
@@ -49,7 +54,7 @@ const deleteInBatches = async (db, refs) => {
  * entries, private chats and the sign-in account.
  * Callable by admins only. Input: { uid }.
  */
-exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2 }, async (request) => {
+exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const db = getFirestore();
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   if (!(await callerIsAdmin(db, request.auth))) throw new HttpsError('permission-denied', 'Only an admin can delete users.');
@@ -127,6 +132,8 @@ const SMTP_USER = defineSecret('SMTP_USER');
 const SMTP_PASS = defineSecret('SMTP_PASS');
 
 const SITE_URLS = ['https://smarras79.github.io/LogBook/', 'http://localhost:3000/LogBook/'];
+// With a domain of its own, put SITE_URL=https://your.domain/ in functions/.env.
+if (/^https:\/\/[a-z0-9.-]+\/([\w-]+\/)*$/i.test(process.env.SITE_URL || '')) SITE_URLS.unshift(process.env.SITE_URL);
 if (process.env.FUNCTIONS_EMULATOR === 'true') SITE_URLS.push('http://localhost:4173/LogBook/');
 
 const RESEND_WAIT_MS = 15000;   // same wait the website shows on its button
@@ -162,7 +169,7 @@ const confirmationEmail = (link) => {
   return { subject: 'Confirm your email for LogBook', text, html };
 };
 
-exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3, secrets: [SMTP_USER, SMTP_PASS] }, async (request) => {
+exports.sendVerificationEmail = onCall({ region: 'us-central1', maxInstances: 3, secrets: [SMTP_USER, SMTP_PASS], enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const user = await getAuth().getUser(request.auth.uid);
   if (!user.email) throw new HttpsError('failed-precondition', 'This account has no email address.');
