@@ -471,6 +471,10 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     const hyattCardText = await hyattCard.innerText().catch(() => '');
     check('a hotel programme can be added, lists the cards that transfer to it, and its co-branded card shows the fee and balance', groups.join() === 'Airlines,Hotels' && /World of Hyatt/i.test(hyattText) && /55,000/.test(hyattText) && /Globalist status with Hyatt/.test(hyattText) && /Chase/.test(hyattText) && /Bilt/.test(hyattText)
       && /\$95 \/ yr/.test(hyattCardText) && /55,000/.test(hyattCardText), `${groups.join()} / ${hyattText.replace(/\s+/g, ' ').slice(0, 120)}`);
+    // logos: drawn marks replace initials where an open icon set has one
+    const citiLogo = await page.locator('[data-card-rewards-card="citi"] .ff-logo svg').count();
+    const transferLogos = await page.locator('[data-loyalty-card="hyatt"] [data-loyalty-card-partner="bilt"] svg').count();
+    check('Citi and Bilt show a logo and no longer initials', citiLogo === 1 && transferLogos === 1 && (await page.locator('[data-card-rewards-card="citi"] .ff-logo-text').count()) === 0);
     // a card that is not in the list, entered by hand
     await page.locator('[data-card-add]').click();
     const lastOption = (await page.locator('#card-product option').allInnerTexts()).pop();

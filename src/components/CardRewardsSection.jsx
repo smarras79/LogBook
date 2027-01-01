@@ -4,6 +4,7 @@ import { modalOverlay, modalContent } from '../styles/constants';
 import { CARD_PROGRAMS, MAX_CARD_PROGRAMS, FEES_CHECKED, cleanCardRecord, listedFee, feeOf, nextRenewal } from '../services/cardRewards';
 import { LOYALTY_PROGRAMS } from '../services/loyaltyStatement';
 import { BANK_LOGOS, AIRLINE_LOGOS } from '../data/airlineLogos';
+import LogoMark from './LogoMark';
 
 const formatDay = (isoDate) => {
   const d = new Date(isoDate);
@@ -65,9 +66,7 @@ const IssuerLogo = ({ id, cardName }) => {
   }
   return (
     <span className="ff-logo">
-      <svg viewBox="0 0 24 24" width="26" height="26" role="img" aria-label={`${logo.title} logo`}>
-        <path fill={logo.color} d={logo.path} />
-      </svg>
+      <LogoMark logo={logo} size={logo.body ? 30 : 26} label={`${logo.title} logo`} />
     </span>
   );
 };

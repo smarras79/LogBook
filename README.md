@@ -503,3 +503,7 @@ For issues or questions:
 ---
 
 **Version 2.0.0** | **Last Updated**: January 16, 2024 | **Built with ❤️ for aviation enthusiasts**
+
+## Logo credits
+
+Airline, hotel and bank logo marks are shown only to identify each programme and remain trademarks of their owners. Filled marks come from [Simple Icons](https://simpleicons.org) (CC0). Line-drawn marks (Alaska Airlines, Cathay Pacific, ALL Accor, IHG, Wyndham, Citi, Capital One, Bilt) come from [Arcticons](https://github.com/Arcticons-Team/Arcticons), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unchanged apart from colour.

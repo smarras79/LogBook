@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BadgeCheck, ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, Plus, ShieldCheck, Trash2, Edit2, Check } from 'lucide-react';
 import { modalOverlay, modalContent } from '../styles/constants';
 import { AIRLINE_LOGOS, BANK_LOGOS } from '../data/airlineLogos';
+import LogoMark from './LogoMark';
 import { cardProgramsFor } from '../services/cardRewards';
 import { LOYALTY_PROGRAMS, MAX_LOYALTY_PROGRAMS, parseStatement, isInLogbook, cleanProgramRecord, allianceTierOf } from '../services/loyaltyStatement';
 
@@ -29,9 +30,7 @@ const ProgramLogo = ({ id }) => {
   }
   return (
     <span className="ff-logo" data-loyalty-logo>
-      <svg viewBox="0 0 24 24" width="26" height="26" role="img" aria-label={`${logo.title} logo`}>
-        <path fill={logo.color} d={logo.path} />
-      </svg>
+      <LogoMark logo={logo} size={logo.body ? 30 : 26} label={`${logo.title} logo`} />
     </span>
   );
 };
@@ -242,7 +241,7 @@ const LoyaltySection = ({ programs, flights, cardPrograms, onChange, confirmRemo
                             title={`${card.issuer} ${card.name}${have ? ' (you have this programme)' : ''}`}>
                             <span className="ff-bank-logo" aria-hidden="true">
                               {logo
-                                ? <svg viewBox="0 0 24 24" width="13" height="13"><path fill={logo.color} d={logo.path} /></svg>
+                                ? <LogoMark logo={logo} size={logo.body ? 16 : 13} />
                                 : card.issuer.split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                             </span>
                             {card.short || card.issuer}
