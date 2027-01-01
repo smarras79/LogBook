@@ -89,6 +89,8 @@ service cloud.firestore {
         data.get('favoritePassengers', []).size() <= 500 &&
         data.get('contestOptIn', false) is bool &&
         data.get('flightMatchingOptIn', false) is bool &&
+        data.get('loyaltyPrograms', []) is list &&
+        data.get('loyaltyPrograms', []).size() <= 10 &&
         data.keys().size() <= 30;
     }
 

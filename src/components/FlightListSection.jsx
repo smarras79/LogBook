@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import {
   Trash2, Edit2, Copy, ArrowLeftRight, Globe, Flag, Plane, Calendar,
-  Users, CloudRain, Search, FileText, X, ChevronDown, ChevronRight
+  Users, CloudRain, Search, FileText, X, ChevronDown, ChevronRight, Award
 } from 'lucide-react';
 import { formatDate } from '../utils/formatters';
 import { getFlightRadar24Url, getCarbonEstimate } from '../utils/flights';
 import { getAirlineAlliance, getAirlineWebsite, isAirlineMatch } from '../utils/airlines';
 import { ALLIANCE_STYLES, ALLIANCE_MEMBERS_DISPLAY } from '../data/airlines';
+import { estimateFlightMiles } from '../services/milesEstimate';
 
 const MAX_NOTES_LENGTH = 1000;
 
@@ -115,7 +116,12 @@ const FlightListSection = ({
   handleEditFlight, handleDeleteFlight, handleCopyFlight, handleReverseFlight,
   handleUpdateFlightNotes,
   flightMatches, flightMatchingOptIn, openAllianceDropdown, setOpenAllianceDropdown,
+  loyaltyPrograms,
 }) => {
+  // Estimated miles earned per flight: shown when the user has a frequent-flyer card, and can be hidden.
+  const hasPrograms = Array.isArray(loyaltyPrograms) && loyaltyPrograms.length > 0;
+  const [showEarned, setShowEarned] = useState(() => { try { return localStorage.getItem('showEarnEstimates') !== 'false'; } catch (e) { return true; } });
+  const toggleEarned = () => setShowEarned(v => { try { localStorage.setItem('showEarnEstimates', String(!v)); } catch (e) { /* ignore */ } return !v; });
   const [notesFlightId, setNotesFlightId] = useState(null);
   const [notesDraft, setNotesDraft] = useState('');
   const [collapsed, setCollapsed] = useState({});
@@ -186,6 +192,8 @@ const FlightListSection = ({
     const landmarks = (f.featuresCrossed && f.featuresCrossed.length > 0)
       ? f.featuresCrossed
       : (group && group.featuresCrossed) || [];
+
+    const earned = hasPrograms && showEarned ? estimateFlightMiles(f, loyaltyPrograms) : null;
 
     const flightKey = `${f.flightNumber}_${f.date}`.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     const matches = (flightMatchingOptIn && f.flightNumber && f.date && flightMatches && flightMatches[flightKey]) || [];
@@ -284,6 +292,13 @@ const FlightListSection = ({
             {flightCO2} kg
             <span style={{ opacity: 0.8 }}>{co2Diff > 0 ? `(🚗+${Math.round(co2Diff)})` : `(🚗${Math.round(co2Diff)})`}</span>
           </span>
+          {earned && (
+            <span className="chip chip-earn" data-earn-estimate title={`Estimated ${earned.programName} miles. ${earned.note}`}>
+              <Award size={11} />
+              {earned.basis === 'award' ? `no ${earned.programName} miles (award)` : `≈ ${earned.miles.toLocaleString()} ${earned.programName} mi`}
+              {earned.basis === 'distance' && <span style={{ opacity: 0.75 }}>rough</span>}
+            </span>
+          )}
           {f.paymentAmount && (
             <span className="chip">
               {f.paymentType === 'miles' ? '✈️' : '💵'}
@@ -350,7 +365,13 @@ const FlightListSection = ({
       {flights.length > 0 && (
         <div className="section-head">
           <h3 style={{ cursor: 'default' }}>Your Flights</h3>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {hasPrograms && (
+              <button type="button" className={`pill${showEarned ? ' on' : ''}`} aria-pressed={showEarned} onClick={toggleEarned}
+                data-earn-toggle title="Show or hide the estimated miles each flight could have earned" style={{ marginRight: '10px' }}>
+                <Award size={12} /> Miles earned (est.): {showEarned ? 'shown' : 'hidden'}
+              </button>
+            )}
             <span style={{ fontSize: '12px', color: 'var(--text-3)', marginRight: '2px' }}>Organize by:</span>
             {[
               { key: 'date', label: 'Date' },

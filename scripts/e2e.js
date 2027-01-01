@@ -280,6 +280,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   check('the results can be closed without adding anything', (await page.locator('#import-title').count()) === 0);
 
   // ── Outlook mailbox link ─────────────────────────────────────────────────
+  check('the header offers the Outlook search next to Gmail', (await page.locator('[data-outlook-header]').count()) === 1);
   await page.locator('button', { hasText: 'Other email' }).click();
   await page.locator('[data-outlook-option] button').click();
   await page.locator('#gmail-range-title').waitFor({ timeout: 5000 });
@@ -302,7 +303,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   await page.waitForTimeout(300);
 
   // ── Gmail import ──────────────────────────────────────────────────────────
-  await page.locator('button', { hasText: 'Add Flights from Gmail' }).click();
+  await page.locator('button', { hasText: 'Add from Gmail' }).click();
   await page.waitForTimeout(500);
   await step('range'); await shot('2-date-range');
   const dates = page.locator('input[type="date"]');
@@ -362,6 +363,49 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     check('the site links to the terms of service', termsLink === 1);
     const terms = await (await page.request.get(new URL('terms.html', page.url()).toString())).text();
     check('the terms disclaim warranties and limit liability', /PROVIDED "AS IS" AND "AS AVAILABLE"/.test(terms) && /Limitation of Liability/.test(terms) && /indemnify and hold harmless/.test(terms));
+  }
+
+  // ── frequent-flyer card: by hand, then from a pasted statement ──
+  {
+    await page.locator('[data-loyalty-add]').click();
+    await page.selectOption('#loyalty-program', 'united');
+    await page.fill('#loyalty-number', 'AB123456');
+    await page.fill('#loyalty-balance', '1000');
+    await page.locator('[data-loyalty-dialog] button[type="submit"]').click();
+    const card = page.locator('[data-loyalty-card="united"]');
+    await card.waitFor({ timeout: 10000 }).catch(() => {});
+    const first = (await card.innerText().catch(() => ''));
+    check('a frequent-flyer card is saved with its logo and balance, the member number masked', /MileagePlus/.test(first) && /1,000/.test(first) && !/AB123456/.test(first) && (await card.locator('[data-loyalty-logo] svg path').count()) === 1, first.replace(/\s+/g, ' ').slice(0, 120));
+
+    await card.locator('[data-loyalty-update]').click();
+    await page.fill('#loyalty-statement', [
+      'MileagePlus account summary', 'Premier Gold', 'Miles balance: 84,312',
+      '11/02/2026  UA1549 EWR-SFO  2,565 miles',
+      '10/20/2026  Chase Explorer Card purchases  1,204 miles',
+    ].join('\n'));
+    await page.locator('[data-loyalty-read]').click();
+    const note = await page.locator('[data-loyalty-read-note]').innerText().catch(() => '');
+    check('a pasted statement is read and non-flight lines are ignored', /84,312/.test(note) && /Premier Gold/.test(note) && /1 flight line/.test(note) && /Other activity \(1 line\) was ignored/.test(note), note);
+    await page.locator('[data-loyalty-dialog] button[type="submit"]').click();
+    await page.locator('[data-loyalty-dialog]').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+    const second = await card.innerText().catch(() => '');
+    check('the card shows the statement balance, status and flight', /84,312/.test(second) && /Premier Gold/.test(second) && /UA1549/.test(second) && !/Chase/.test(second) && /Star Alliance Gold/.test(second), second.replace(/\s+/g, ' ').slice(0, 160));
+    await page.screenshot({ path: path.join(shots, 'e2e-loyalty.png') });
+    await page.reload();
+    await card.waitFor({ timeout: 15000 }).catch(() => {});
+    check('the frequent-flyer card is still there after a reload', /84,312/.test(await card.innerText().catch(() => '')));
+  }
+
+  // ── estimated miles earned per flight, with its show/hide control ──
+  {
+    const chips = page.locator('[data-earn-estimate]');
+    const shownCount = await chips.count();
+    const sample = shownCount ? await chips.first().innerText() : '';
+    check('flights on the programme\'s alliance show an estimate of the miles earned', shownCount > 0 && /MileagePlus mi/.test(sample), `${shownCount} shown: ${sample}`);
+    await page.locator('[data-earn-toggle]').click();
+    check('the estimates can be hidden', (await chips.count()) === 0 && /hidden/.test(await page.locator('[data-earn-toggle]').innerText()));
+    await page.locator('[data-earn-toggle]').click();
+    check('…and shown again', (await chips.count()) === shownCount);
   }
 
   // ── night / day switch ──

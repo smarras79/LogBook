@@ -52,6 +52,9 @@ await t('legacy doc self-admin denied', assertFails(updateDoc(doc(carol,'users/c
 await t('owner cannot store someone else\'s email', assertFails(updateDoc(doc(alice,'users/alice'), { email:'victim@example.com' })));
 await t('owner can store own email', assertSucceeds(updateDoc(doc(alice,'users/alice'), { email:'alice@example.com' })));
 await t('nickname length is capped', assertFails(updateDoc(doc(alice,'users/alice'), { nickname:'x'.repeat(101) })));
+await t('owner can save frequent-flyer cards', assertSucceeds(updateDoc(doc(alice,'users/alice'), { loyaltyPrograms:[{ program:'united', memberNumber:'AB123456', status:'Member', balance:100, updatedAt:'2027-01-01', activity:[] }] })));
+await t('frequent-flyer cards are capped at ten', assertFails(updateDoc(doc(alice,'users/alice'), { loyaltyPrograms:Array.from({ length: 11 }, () => ({ program:'united' })) })));
+await t('frequent-flyer cards must be a list', assertFails(updateDoc(doc(alice,'users/alice'), { loyaltyPrograms:'united' })));
 await t('flights must be a list', assertFails(updateDoc(doc(alice,'users/alice'), { flights:'lots' })));
 await t('create with a foreign email denied', assertFails(setDoc(doc(env.authenticatedContext('eve', { email:'eve@example.com', email_verified:true }).firestore(),'users/eve'), {...newUser, email:'victim@example.com'})));
 

@@ -385,7 +385,7 @@ MIT License - Free to use, modify, and distribute
 
 ## 📧 Gmail import and privacy
 
-"Add Flights from Gmail" runs entirely in the visitor's browser:
+"Add from Gmail" runs entirely in the visitor's browser:
 
 1. Google is asked for read-only Gmail access (the token stays in memory and is revoked when the scan ends).
 2. Gmail is searched for flight emails; for each match only the **sender and subject** are fetched.

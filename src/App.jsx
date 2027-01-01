@@ -52,6 +52,8 @@ import StatsSection from './components/StatsSection';
 import AuthModal from './components/AuthModal';
 import FlightListSection from './components/FlightListSection';
 import ThemeToggle from './components/ThemeToggle';
+import LoyaltySection from './components/LoyaltySection';
+import { cleanProgramRecord, MAX_LOYALTY_PROGRAMS } from './services/loyaltyStatement';
 import FlightMatchingSection from './components/FlightMatchingSection';
 import AdminDashboard from './components/AdminDashboard';
 
@@ -179,6 +181,7 @@ const FlightTracker = () => {
 
   // Favorites state (UIDs of favorited fellow passengers)
   const [favoritePassengers, setFavoritePassengers] = useState([]);
+  const [loyaltyPrograms, setLoyaltyPrograms] = useState([]); // frequent-flyer cards
 
   // Chat state
   const [chatOpen, setChatOpen] = useState(false);
@@ -298,6 +301,7 @@ const FlightTracker = () => {
             setFlightMatchingOptIn(data.flightMatchingOptIn || false);
             setNickname(data.nickname || '');
             setFavoritePassengers(data.favoritePassengers || []);
+            setLoyaltyPrograms(Array.isArray(data.loyaltyPrograms) ? data.loyaltyPrograms.map(cleanProgramRecord).filter(Boolean) : []);
 
             // Auto-grant admin to primary admin if not already set
             const shouldBeAdmin = data.isAdmin === true || (firebaseUser.email === INITIAL_ADMIN_EMAIL && firebaseUser.emailVerified);
@@ -335,6 +339,7 @@ const FlightTracker = () => {
             setFlightMatchingOptIn(false);
             setNickname('');
             setFavoritePassengers([]);
+          setLoyaltyPrograms([]);
           }
           // What we just loaded is what Firestore holds: nothing to save yet.
           lastSavedRef.current = loadedFlights;
@@ -349,6 +354,7 @@ const FlightTracker = () => {
           setFlightMatchingOptIn(false);
           setNickname('');
           setFavoritePassengers([]);
+          setLoyaltyPrograms([]);
           setChatOpen(false);
           setChatPartner(null);
           setChatMessages([]);
@@ -702,6 +708,22 @@ const FlightTracker = () => {
   }, [flights, flightMatchingOptIn, authUser, authLoading, emailVerified]);
 
   // Toggle a fellow passenger as favorite
+  // Frequent-flyer cards: saved in the user's own record. Returns true when saved.
+  const saveLoyaltyPrograms = async (next) => {
+    if (!authUser) return false;
+    const cleaned = (next || []).map(cleanProgramRecord).filter(Boolean).slice(0, MAX_LOYALTY_PROGRAMS);
+    try {
+      await updateDoc(doc(db, 'users', authUser.uid), { loyaltyPrograms: cleaned });
+      setLoyaltyPrograms(cleaned);
+      showToast('Frequent flyer saved');
+      return true;
+    } catch (error) {
+      console.error('Error saving frequent-flyer programmes:', error.code || error);
+      showAlert('Your frequent-flyer details could not be saved. Please try again.', { tone: 'error', title: 'Not saved' });
+      return false;
+    }
+  };
+
   const toggleFavoritePassenger = async (passengerUid) => {
     if (!authUser) return;
     const isFav = favoritePassengers.includes(passengerUid);
@@ -2178,9 +2200,9 @@ const FlightTracker = () => {
               )}
               <button
                 onClick={handleLogout}
-                className="btn btn-ghost" style={{ order: 9 }}
+                className="btn btn-ghost" style={{ order: 9 }} title="Sign out" aria-label="Sign out"
               >
-                <LogOut size={15} /> Sign Out
+                <LogOut size={15} /> <span className="btn-label">Sign Out</span>
               </button>
             </div>
           ) : (
@@ -2207,11 +2229,21 @@ const FlightTracker = () => {
             className="btn btn-soft" style={{ order: 6 }}
           >
             {importing ? <Loader2 className="animate-spin" size={15}/> : <Mail size={15}/>}
-            {importing ? "Scanning..." : "Add Flights from Gmail"}
+            {importing ? "Scanning..." : "Add from Gmail"}
           </button>
+          {MICROSOFT_CLIENT_ID && (
+            <button
+              onClick={() => { if (!authUser) { openAuthModal('login'); return; } setShowOutlookRange(true); }}
+              disabled={importing}
+              title="Find flight confirmations in your Outlook, Hotmail, Live or Microsoft 365 mailbox (read in your browser only)"
+              className="btn btn-soft" style={{ order: 6 }} data-outlook-header
+            >
+              <Mail size={15}/> Add from Outlook
+            </button>
+          )}
           <button
             onClick={() => { if (!authUser) { openAuthModal('login'); return; } setShowPasteImport(true); }}
-            title="Paste a booking email or drop an .eml file — for Outlook, Yahoo, iCloud and others (read in your browser only)"
+            title="Any other mailbox (Yahoo, iCloud, Proton, work mail): paste a booking email or drop the saved email file (read in your browser only)"
             className="btn btn-ghost" style={{ order: 5 }}
           >
             <Mail size={15}/> Other email
@@ -2496,6 +2528,17 @@ const FlightTracker = () => {
       />
       </div>
 
+      {authUser && (
+        <LoyaltySection
+          programs={loyaltyPrograms}
+          flights={flights}
+          onChange={saveLoyaltyPrograms}
+          confirmRemove={(program) => showConfirm(
+            `Your ${program.name} balance, status and statement flights will be removed from LogBook. Your airline account is not affected.`,
+            { title: `Remove ${program.name}?`, danger: true, confirmLabel: 'Remove' })}
+        />
+      )}
+
       {/* Leaderboard Modal */}
       {showLeaderboard && (
         <LeaderboardModal
@@ -2621,6 +2664,7 @@ const FlightTracker = () => {
 
 
       <FlightListSection
+        loyaltyPrograms={authUser ? loyaltyPrograms : []}
         flights={flights}
         sortMode={sortMode}
         setSortMode={setSortMode}
