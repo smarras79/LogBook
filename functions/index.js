@@ -349,8 +349,7 @@ exports.notifyOwnerOfNewUser = onDocumentCreated(
       '',
       'Open the admin dashboard to see all users: https://smarras79.github.io/LogBook/',
     ];
-    try {
-      await transport.sendMail({
+    const send = () => transport.sendMail({
         from: { name: 'LogBook', address: from },
         to: PRIMARY_ADMIN_EMAIL,
         subject: `New LogBook user: ${address}`,
@@ -361,9 +360,21 @@ exports.notifyOwnerOfNewUser = onDocumentCreated(
           + `<tr><td><b>When</b></td><td>${escapeHtml(when)}</td></tr></table>`
           + '<p><a href="https://smarras79.github.io/LogBook/">Open LogBook</a> and the admin dashboard to see all users.</p>',
       });
-    } catch (error) {
-      // Not retried: a notice that fails must never hold up or repeat anything for the new user.
-      console.error('new-user notice not sent:', error.code || error.message);
+    // The confirmation email signs in to the same mail account at the same
+    // moment, and a mail server may turn away the second sign-in. So a refusal
+    // is tried again twice, a few seconds apart, unless the password is wrong (535).
+    const waits = process.env.FUNCTIONS_EMULATOR ? [200, 400] : [6000, 15000];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await send();
+        return;
+      } catch (error) {
+        const reply = (error && error.responseCode) || '?';
+        const last = attempt >= waits.length || reply === 535;
+        console.error(`new-user notice ${last ? 'not sent' : 'will be tried again'}:`, (error && error.code) || 'error', 'reply code', reply);
+        if (last) return;
+        await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+      }
     }
   },
 );

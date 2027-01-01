@@ -138,6 +138,7 @@ ok('the site owner can delete an admin', byOwner.accountDeleted === true && !(aw
 // ── confirmation email with a button ────────────────────────────────────────
 // a minimal mail server that accepts everything and keeps the messages
 const mails = [];
+const notices = [];
 const smtp = net.createServer((socket) => {
   let buffer = '', inData = false, mail = { to: '', auth: '', raw: '' };
   socket.write('220 test\r\n');
@@ -148,7 +149,8 @@ const smtp = net.createServer((socket) => {
         const end = buffer.indexOf('\r\n.\r\n');
         if (end < 0) return;
         mail.raw = buffer.slice(0, end); buffer = buffer.slice(end + 5); inData = false;
-        mails.push(mail); mail = { to: '', auth: mail.auth, raw: '' };
+        // notices to the owner are kept apart: they arrive in the background, also for the accounts above
+        (/RCPT TO:<simone\.marras@gmail\.com>/i.test(mail.to) && /Subject: New LogBook user/.test(mail.raw) ? notices : mails).push(mail); mail = { to: '', auth: mail.auth, raw: '' };
         socket.write('250 ok\r\n');
         continue;
       }
@@ -218,12 +220,13 @@ const waitFor = async (test, ms = 15000) => { const end = Date.now() + ms; while
 const isNotice = (m) => /<simone\.marras@gmail\.com>/.test(m.to) && /Subject: New LogBook user: fresh\+user@example\.com/.test(m.raw);
 const fresh = (await createUserWithEmailAndPassword(auth, 'fresh+user@example.com', PW)).user;
 await setDoc(doc(db, 'users', fresh.uid), { flights: [], email: 'fresh+user@example.com', nickname: '', contestOptIn: false, flightMatchingOptIn: false, isAdmin: false, blocked: false });
-ok('notice: the owner gets an email when a user registers', await waitFor(() => mails.some(isNotice)), mails.map(m => m.to).join());
-const notice = decodeQP((mails.find(isNotice) || { raw: '' }).raw);
+ok('notice: the owner gets an email when a user registers', await waitFor(() => notices.some(isNotice)), notices.length);
+const notice = decodeQP((notices.find(isNotice) || { raw: '' }).raw);
 ok('notice: it names the sign-in address and method, and nothing else about the user', /Email: fresh\+user@example\.com/.test(notice) && /Signed up with: email and password/.test(notice) && !/flights|nickname|contest/i.test(notice), notice.slice(0, 300));
 await updateDoc(doc(db, 'users', fresh.uid), { flights: [] }).catch(() => {});
 await new Promise(r => setTimeout(r, 2500));
-ok('notice: exactly one, and later changes to the record send nothing', mails.filter(isNotice).length === 1);
+ok('notice: exactly one, and later changes to the record send nothing', notices.filter(isNotice).length === 1);
+ok('notice: one that is refused at first is tried again', await waitFor(() => notices.some(m => /Subject: New LogBook user: (carl|dora)@example\.com/.test(m.raw))), String(notices.length));
 ok('notice: the marker cannot be read from a browser', await getDoc(doc(db, 'mailLimits', `newUser_${fresh.uid}`)).then(() => false, () => true));
 smtp.close();
 
