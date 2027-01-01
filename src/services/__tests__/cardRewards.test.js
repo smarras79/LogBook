@@ -6,7 +6,7 @@ describe('card reward programmes', () => {
   it('names only airline programmes that exist as transfer partners', () => {
     for (const program of Object.values(CARD_PROGRAMS)) {
       if (program.earnsInto) expect(LOYALTY_PROGRAMS[program.earnsInto]).toBeTruthy();
-      else expect(program.partners.length).toBeGreaterThan(0);
+      else if (!program.generic) expect(program.partners.length).toBeGreaterThan(0);
       for (const id of program.partners) expect(LOYALTY_PROGRAMS[id]).toBeTruthy();
     }
   });
@@ -58,7 +58,8 @@ describe('card reward programmes', () => {
     expect(feeOf(cleanCardRecord({ program: 'citi', cardName: 'Some Other Card' }))).toBe(null);
   });
   it('knows the listed fee and lets the user correct it', () => {
-    for (const program of Object.values(CARD_PROGRAMS)) expect(program.products.length).toBeGreaterThan(0);
+    for (const program of Object.values(CARD_PROGRAMS)) if (!program.generic) expect(program.products.length).toBeGreaterThan(0);
+    expect(cleanCardRecord({ program: 'other', cardName: 'Credit Union Travel 4111111111111111', annualFee: 49, balance: 300 })).toMatchObject({ program: 'other', cardName: 'Credit Union Travel', annualFee: 49, balance: 300 });
     expect(listedFee('chase', 'Sapphire Preferred')).toBe(95);
     expect(listedFee('chase', 'Something Else')).toBe(null);
     expect(feeOf(cleanCardRecord({ program: 'amex', cardName: 'Platinum Card' }))).toBe(895);

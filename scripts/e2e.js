@@ -449,6 +449,17 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await citi.waitFor({ timeout: 10000 }).catch(() => {});
     const citiText = await citi.innerText().catch(() => '');
     check('Citi Strata Premier is in the list with its fee, and a hand-typed name still finds the fee', options.some(o => /Citi Strata Premier · \$95 a year/.test(o)) && citiFee === '95' && /Citi Strata Premier/.test(citiText) && /\$95 \/ yr/.test(citiText), `${options.length} options, fee ${citiFee}, ${citiText.replace(/\s+/g, ' ').slice(0, 80)}`);
+    // a card that is not in the list, entered by hand
+    await page.locator('[data-card-add]').click();
+    const lastOption = (await page.locator('#card-product option').allInnerTexts()).pop();
+    await page.selectOption('#card-product', 'other|__other');
+    await page.locator('#card-name').fill('Credit Union Travel');
+    await page.fill('#card-fee', '49');
+    await page.locator('[data-card-dialog] button[type="submit"]').click();
+    const otherCard = page.locator('[data-card-rewards-card="other"]');
+    await otherCard.waitFor({ timeout: 10000 }).catch(() => {});
+    const otherText = await otherCard.innerText().catch(() => '');
+    check('"Other" at the end of the list adds a card by hand with its own name and fee', /^Other/.test(lastOption) && /Credit Union Travel/.test(otherText) && /\$49 \/ yr/.test(otherText) && !/Open my account/.test(otherText), `${lastOption} / ${otherText.replace(/\s+/g, ' ').slice(0, 80)}`);
     // an airline co-branded card: no balance field, and the airline's own balance is shown
     await page.locator('[data-card-add]').click();
     await page.selectOption('#card-product', 'cb_united|United Quest Card');

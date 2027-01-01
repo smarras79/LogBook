@@ -118,6 +118,9 @@ export const CARD_PROGRAMS = {
     products: [{ name: 'Emirates Skywards Rewards', fee: 99 }, { name: 'Emirates Skywards Premium', fee: 499 }],
     partners: [],
   },
+
+  // Any card that is not listed: the user types its name and fee.
+  other: { id: 'other', issuer: 'Other', name: 'Other card', unit: 'points', generic: true, accountUrl: '', products: [], partners: [] },
 };
 
 // The card programmes whose points can be moved to an airline programme.

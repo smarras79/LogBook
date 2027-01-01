@@ -19,7 +19,7 @@ const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${Stri
 
 // "Chase Sapphire Reserve": the issuer's name in front unless the card's name already has it.
 const cardTitle = (program, name) => {
-  if (program.earnsInto) return name;
+  if (program.earnsInto || program.generic) return name;
   const lead = program.short || program.issuer;
   return new RegExp(`^(${program.issuer}|${lead})\\b`, 'i').test(name) ? name : `${lead} ${name}`;
 };
@@ -57,10 +57,10 @@ const NO_FETCH_NOTE = 'Banks and card issuers do not allow other websites to ret
   + 'their terms of use prohibit automated access and sharing your sign-in details with third parties. '
   + 'So LogBook never connects to your bank. You enter your points balance yourself, and never your full card number.';
 
-const IssuerLogo = ({ id }) => {
+const IssuerLogo = ({ id, cardName }) => {
   const logo = CARD_PROGRAMS[id].earnsInto ? AIRLINE_LOGOS[CARD_PROGRAMS[id].earnsInto] : BANK_LOGOS[id];
   if (!logo) {
-    const initials = CARD_PROGRAMS[id].issuer.split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    const initials = ((CARD_PROGRAMS[id].generic && cardName) || CARD_PROGRAMS[id].issuer).split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
     return <span className="ff-logo ff-logo-text" aria-hidden="true">{initials}</span>;
   }
   return (
@@ -115,7 +115,7 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
             <label style={label} htmlFor="card-product">Card</label>
             <select id="card-product" style={field} value={picked} required onChange={(e) => pickCard(e.target.value)}>
               <option value="">Choose your card…</option>
-              {Object.values(CARD_PROGRAMS).map(p => (
+              {Object.values(CARD_PROGRAMS).filter(p => !p.generic).map(p => (
                 <optgroup key={p.id} label={p.earnsInto ? `${p.issuer} cards · ${LOYALTY_PROGRAMS[p.earnsInto].name} (${p.bank})` : `${p.issuer} · ${p.name}`}>
                   {p.products.map(card => (
                     <option key={card.name} value={`${p.id}|${card.name}`}>
@@ -125,11 +125,12 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
                   <option value={`${p.id}|__other`}>Another {p.issuer} card…</option>
                 </optgroup>
               ))}
+              <option value="other|__other">Other (a card that is not listed)…</option>
             </select>
           </div>
           {other && (
             <div>
-              <label style={label} htmlFor="card-name">Card name (words only)</label>
+              <label style={label} htmlFor="card-name">{program.generic ? 'Bank and card name (words only)' : 'Card name (words only)'}</label>
               <input id="card-name" style={field} value={cardName} maxLength={40} autoComplete="off"
                 onChange={(e) => setCardName(e.target.value.replace(/\d/g, ''))} placeholder="e.g. Sapphire Preferred" required />
             </div>
@@ -241,7 +242,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
               <div key={record.id} className="card ff-card" data-card-rewards-card={record.program}>
                 <div className="ff-card-head">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <IssuerLogo id={program.id} />
+                    <IssuerLogo id={program.id} cardName={record.cardName} />
                     <div style={{ minWidth: 0 }}>
                       <div className="stat-label">{program.earnsInto ? `${LOYALTY_PROGRAMS[program.earnsInto].name} · ${program.bank}` : program.name}</div>
                       <div style={{ fontSize: '15px', fontWeight: 700, marginTop: '2px' }} data-card-name>
@@ -272,7 +273,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                       <ArrowRight size={12} /> Earns {LOYALTY_PROGRAMS[program.earnsInto].name} {LOYALTY_PROGRAMS[program.earnsInto].unit} directly. Issued by {program.bank}.
                     </div>
                   </div>
-                ) : (
+                ) : program.partners.length > 0 && (
                   <div className="ff-activity">
                     <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <ArrowRight size={12} /> Can be moved to (check with {program.issuer}; partners change)
@@ -288,9 +289,11 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                 )}
 
                 <div className="ff-actions">
-                  <a className="btn btn-soft btn-sm" href={program.accountUrl} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink size={13} /> Open my account
-                  </a>
+                  {program.accountUrl && (
+                    <a className="btn btn-soft btn-sm" href={program.accountUrl} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink size={13} /> Open my account
+                    </a>
+                  )}
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog({ initial: record })} data-card-update>
                     <Edit2 size={13} /> Update
                   </button>
