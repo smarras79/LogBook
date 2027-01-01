@@ -287,3 +287,14 @@ button[type="submit"] { background: var(--accent-gradient) !important; color: va
 .ff-renewal-warn { color: var(--warn-text); background: color-mix(in srgb, var(--warn-text) 10%, transparent); border-color: color-mix(in srgb, var(--warn-text) 35%, transparent); }
 .ff-renewal-danger { color: var(--danger-text); background: color-mix(in srgb, var(--danger-text) 10%, transparent); border-color: color-mix(in srgb, var(--danger-text) 40%, transparent); }
 .ff-renewal-warn b, .ff-renewal-danger b { color: inherit; }
+
+/* The flight list takes a colour of its own for each way of organizing it:
+   green by date, amber by country, blue by continent. */
+.ft[data-sort="country"] { --sort-tint: #f59e0b; --sort-text: var(--warn-text); }
+.ft[data-sort="continent"] { --sort-tint: #3b82f6; --sort-text: var(--indigo-text); }
+.ft[data-sort="date"] { --sort-tint: #34d399; --sort-text: var(--accent-text); }
+.ft[data-sort] { background: color-mix(in srgb, var(--sort-tint) 6%, var(--surface)); border-color: color-mix(in srgb, var(--sort-tint) 38%, var(--border)); }
+.ft[data-sort] .ft-group { background: color-mix(in srgb, var(--sort-tint) 18%, transparent); border-left: 3px solid var(--sort-tint); }
+.ft[data-sort] .ft-group-title { color: var(--sort-text); }
+.pill.on.pill-country { background: color-mix(in srgb, #f59e0b 22%, transparent); color: var(--warn-text); }
+.pill.on.pill-continent { background: color-mix(in srgb, #3b82f6 24%, transparent); color: var(--indigo-text); }

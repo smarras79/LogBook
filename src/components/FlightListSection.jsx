@@ -381,7 +381,7 @@ const FlightListSection = ({
               <button
                 key={key}
                 type="button"
-                className={`pill${sortMode === key ? ' on' : ''}`}
+                className={`pill pill-${key}${sortMode === key ? ' on' : ''}`}
                 aria-pressed={sortMode === key}
                 onClick={() => setSortMode(key)}
               >
@@ -393,7 +393,7 @@ const FlightListSection = ({
       )}
 
       {flights.length > 0 && (
-        <div className="card ft" data-flight-table>
+        <div className="card ft" data-flight-table data-sort={sortMode}>
           <div className="ft-row ft-head">
             <span>Date</span>
             <span>Route</span>

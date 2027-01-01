@@ -411,7 +411,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await page.locator('#card-name').pressSequentially('Sapphire 4111111111111111 Preferred');
     const typedName = await page.inputValue('#card-name');
     await page.selectOption('#card-product', 'chase|Sapphire Preferred');
-    const autoFee = await page.inputValue('#card-fee');
+    const autoFee = `${await page.inputValue('#card-fee')}|${await page.locator('[data-card-fee-note]').innerText()}`;
     const opened = new Date(); opened.setFullYear(opened.getFullYear() - 2); opened.setDate(opened.getDate() + 20);
     await page.fill('#card-opened', `${opened.getFullYear()}-${String(opened.getMonth() + 1).padStart(2, '0')}-${String(opened.getDate()).padStart(2, '0')}`);
     await page.fill('#card-balance', '120000');
@@ -421,7 +421,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     const text = await rewards.innerText().catch(() => '');
     check('a card rewards programme is saved with its balance, and digits cannot be typed into the card name', !/\d/.test(typedName) && /Ultimate Rewards/i.test(text) && /Chase Sapphire Preferred/.test(text) && /120,000/.test(text) && !/4111/.test(text), typedName);
     const renewalText = await rewards.locator('[data-card-renewal]').innerText().catch(() => '');
-    check('choosing the card fills in its annual fee, and the card counts the days to renewal', autoFee === '95' && /\$95 annual fee renews in 20 days/.test(renewalText) && /ff-renewal-warn/.test(await rewards.locator('[data-card-renewal]').getAttribute('class')), `${autoFee} / ${renewalText}`);
+    check('the fee is detected when its field is left blank, and the card counts the days to renewal', /^\|Leave the fee blank to auto-detect it: this card is listed at \$95 a year/.test(autoFee) && /\$95 annual fee renews in 20 days/.test(renewalText) && /ff-renewal-warn/.test(await rewards.locator('[data-card-renewal]').getAttribute('class')), `${autoFee} / ${renewalText}`);
     check('the card shows the airline programmes its points can move to', /MileagePlus/.test(text) && /Aeroplan/.test(text));
     const partners = page.locator('[data-loyalty-card="united"] [data-loyalty-card-partner]');
     const partnerText = await page.locator('[data-loyalty-card="united"] [data-loyalty-cards]').innerText().catch(() => '');
@@ -441,7 +441,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await page.locator('[data-card-add]').click();
     const options = await page.locator('#card-product option').allInnerTexts();
     await page.selectOption('#card-product', 'citi|Strata Premier');
-    const citiFee = await page.inputValue('#card-fee');
+    const citiFee = (/listed at \$(\d+) a year/.exec(await page.locator('[data-card-fee-note]').innerText()) || [])[1];
     await page.selectOption('#card-product', 'citi|__other');
     await page.locator('#card-name').fill('Citi Strata Premier');
     await page.locator('[data-card-dialog] button[type="submit"]').click();
@@ -488,6 +488,19 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     const cobrandText = await cobrand.innerText().catch(() => '');
     check('an airline co-branded card shows its fee and the airline balance it earns into', noBalanceField && /United Quest Card/.test(cobrandText) && /\$350 \/ yr/.test(cobrandText) && /84,312/.test(cobrandText) && /Earns MileagePlus miles directly/.test(cobrandText), cobrandText.replace(/\s+/g, ' ').slice(0, 160));
     await page.screenshot({ path: path.join(shots, 'e2e-card-rewards.png') });
+  }
+
+  // ── the flight list changes colour with the way it is organized ──
+  {
+    const table = page.locator('[data-flight-table]');
+    const colours = {};
+    for (const key of ['Country', 'Continent', 'Date']) {
+      await page.locator('.pill', { hasText: new RegExp(`^${key}$`) }).click();
+      await page.waitForTimeout(150);
+      colours[key] = await table.evaluate(el => getComputedStyle(el).backgroundColor);
+      await table.screenshot({ path: path.join(shots, `e2e-sort-${key.toLowerCase()}.png`), clip: undefined }).catch(() => {});
+    }
+    check('organizing by date, country or continent gives the flight list a different background', new Set(Object.values(colours)).size === 3 && (await table.getAttribute('data-sort')) === 'date', JSON.stringify(colours));
   }
 
   // ── estimated miles earned per flight, with its show/hide control ──

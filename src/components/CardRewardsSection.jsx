@@ -78,7 +78,9 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
   const [cardName, setCardName] = useState(initial ? initial.cardName : '');
   const [other, setOther] = useState(!!initial && !!initial.cardName && listedFee(initial.program, initial.cardName) === null);
   const [openedOn, setOpenedOn] = useState(initial ? initial.openedOn || '' : '');
-  const [fee, setFee] = useState(initial && feeOf(initial) !== null ? String(feeOf(initial)) : '');
+  // The fee field holds only the user's own figure; blank means "use the listed fee".
+  const [fee, setFee] = useState(initial && initial.annualFee !== null && initial.annualFee !== undefined
+    && initial.annualFee !== listedFee(initial.program, initial.cardName) ? String(initial.annualFee) : '');
   const listed = listedFee(programId, cardName);
   // One list of specific cards: the value is "<programme>|<card>".
   const pickCard = (value) => {
@@ -86,9 +88,7 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
     if (!CARD_PROGRAMS[nextProgram]) { setCardName(''); setOther(false); setFee(''); return; }
     setProgramId(nextProgram);
     if (name === '__other') { setOther(true); setCardName(''); setFee(''); return; }
-    setOther(false); setCardName(name);
-    const known = listedFee(nextProgram, name);
-    setFee(known === null ? '' : String(known));
+    setOther(false); setCardName(name); setFee('');
   };
   const picked = other ? `${programId}|__other` : (cardName ? `${programId}|${cardName}` : '');
   const [balance, setBalance] = useState(initial && initial.balance !== null ? String(initial.balance) : '');
@@ -147,15 +147,17 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
               <input id="card-opened" style={field} type="date" min="1950-01-01" max={todayIso()} value={openedOn} onChange={(e) => setOpenedOn(e.target.value)} />
             </div>
             <div>
-              <label style={label} htmlFor="card-fee">Annual fee (US$)</label>
+              <label style={label} htmlFor="card-fee">Annual fee (US$, optional)</label>
               <input id="card-fee" style={field} type="number" min="0" max="10000" step="1" inputMode="numeric"
-                value={fee} onChange={(e) => setFee(e.target.value)} placeholder="e.g. 95" />
+                value={fee} onChange={(e) => setFee(e.target.value)}
+                placeholder={listed !== null ? `Blank = ${listed === 0 ? 'no fee' : `$${listed}`}` : 'e.g. 95'} />
             </div>
           </div>
           <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginTop: '-6px' }} data-card-fee-note>
             {listed !== null
-              ? `Listed fee for this card: ${listed === 0 ? 'none' : `$${listed}`} (looked up ${feesChecked}). Change it if yours differs.`
-              : 'Enter the fee shown on your card statement.'} The fee is charged again each year on the date the card was opened.
+              ? <><b>Leave the fee blank to auto-detect it:</b> this card is listed at {listed === 0 ? 'no annual fee' : `$${listed} a year`} (looked up {feesChecked}). Type a number only if yours differs. </>
+              : <>This card is not in the list, so its fee cannot be detected. Enter it to see it in the renewal reminder. </>}
+            The fee is charged again each year on the date the card was opened.
           </div>
           {program.earnsInto ? (
             <div style={{ fontSize: '12.5px', color: 'var(--text-2)' }} data-card-direct-note>
