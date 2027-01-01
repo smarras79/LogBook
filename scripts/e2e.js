@@ -347,6 +347,17 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   if (process.env.E2E_VERBOSE) console.log('[stored keys]', [...new Set(stored.match(/"[A-Za-z]+": \{/g) || [])].join(' '));
   check('airports resolved (coordinates and countries stored)', /"Italy"/.test(stored) && /"Canada"/.test(stored) && /"distance"/.test(stored));
 
+  // ── the privacy policy is linked from the site and says what Google requires ──
+  {
+    const policyLink = page.locator('[data-site-footer] a', { hasText: 'Privacy Policy' });
+    const href = (await policyLink.count()) ? await policyLink.first().getAttribute('href') : '';
+    const policy = href ? await (await page.request.get(new URL(href, page.url()).toString())).text() : '';
+    check('the site links to the privacy policy', /privacy\.html$/.test(href || ''), href);
+    check('the policy carries the Google Limited Use statement', /Google API Services User Data Policy<\/a>, including the Limited Use requirements/.test(policy) && /gmail\.readonly/.test(policy));
+    const termsLink = await page.locator('[data-site-footer] a', { hasText: 'Terms of Service' }).count();
+    check('the site links to the terms of service', termsLink === 1);
+  }
+
   // ── manual add with an ICAO code ──────────────────────────────────────────
   await page.locator('button', { hasText: 'Manual Add' }).click();
   await page.fill('input[placeholder^="From"]', 'LIPZ');

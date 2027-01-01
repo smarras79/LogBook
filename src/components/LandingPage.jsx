@@ -365,6 +365,11 @@ const LandingPage = ({
           </div>
         </div>
       )}
+      <footer className="site-footer" data-site-footer>
+        <a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy Policy</a>
+        <span aria-hidden="true">·</span>
+        <a href={`${import.meta.env.BASE_URL}terms.html`}>Terms of Service</a>
+      </footer>
     </div>
   );
 };
