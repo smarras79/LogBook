@@ -437,6 +437,27 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     const chaseCards = page.locator('[data-card-rewards-card="chase"]');
     const secondText = await chaseCards.nth(1).innerText().catch(() => '');
     check('the same programme can be added twice, and only four digits of a card number are kept', (await chaseCards.count()) === 2 && typedLast4 === '4111' && /Chase Sapphire Reserve\s*····4111/.test(secondText) && /\$795 \/ yr/.test(secondText) && !/41111/.test(secondText), `${typedLast4} / ${secondText.slice(0, 80)}`);
+    // every issuer's cards are in the list, and picking one fills in its fee
+    await page.locator('[data-card-add]').click();
+    const options = await page.locator('#card-product option').allInnerTexts();
+    await page.selectOption('#card-product', 'citi|Strata Premier');
+    const citiFee = await page.inputValue('#card-fee');
+    await page.selectOption('#card-product', 'citi|__other');
+    await page.locator('#card-name').fill('Citi Strata Premier');
+    await page.locator('[data-card-dialog] button[type="submit"]').click();
+    const citi = page.locator('[data-card-rewards-card="citi"]');
+    await citi.waitFor({ timeout: 10000 }).catch(() => {});
+    const citiText = await citi.innerText().catch(() => '');
+    check('Citi Strata Premier is in the list with its fee, and a hand-typed name still finds the fee', options.some(o => /Citi Strata Premier · \$95 a year/.test(o)) && citiFee === '95' && /Citi Strata Premier/.test(citiText) && /\$95 \/ yr/.test(citiText), `${options.length} options, fee ${citiFee}, ${citiText.replace(/\s+/g, ' ').slice(0, 80)}`);
+    // an airline co-branded card: no balance field, and the airline's own balance is shown
+    await page.locator('[data-card-add]').click();
+    await page.selectOption('#card-product', 'cb_united|United Quest Card');
+    const noBalanceField = (await page.locator('#card-balance').count()) === 0 && (await page.locator('[data-card-direct-note]').count()) === 1;
+    await page.locator('[data-card-dialog] button[type="submit"]').click();
+    const cobrand = page.locator('[data-card-rewards-card="cb_united"]');
+    await cobrand.waitFor({ timeout: 10000 }).catch(() => {});
+    const cobrandText = await cobrand.innerText().catch(() => '');
+    check('an airline co-branded card shows its fee and the airline balance it earns into', noBalanceField && /United Quest Card/.test(cobrandText) && /\$350 \/ yr/.test(cobrandText) && /84,312/.test(cobrandText) && /Earns MileagePlus miles directly/.test(cobrandText), cobrandText.replace(/\s+/g, ' ').slice(0, 160));
     await page.screenshot({ path: path.join(shots, 'e2e-card-rewards.png') });
   }
 

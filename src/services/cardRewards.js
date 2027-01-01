@@ -16,25 +16,25 @@ export const CARD_PROGRAMS = {
   chase: {
     id: 'chase', issuer: 'Chase', name: 'Ultimate Rewards', unit: 'points',
     accountUrl: 'https://www.chase.com/personal/credit-cards/ultimate-rewards',
-    products: [{ name: 'Sapphire Preferred', fee: 95 }, { name: 'Sapphire Reserve', fee: 795 }, { name: 'Ink Business Preferred', fee: 95 }, { name: 'Sapphire Reserve for Business', fee: 795 }, { name: 'Freedom Unlimited', fee: 0 }, { name: 'Freedom Flex', fee: 0 }],
+    products: [{ name: 'Sapphire Preferred', fee: 95 }, { name: 'Sapphire Reserve', fee: 795 }, { name: 'Ink Business Preferred', fee: 95 }, { name: 'Sapphire Reserve for Business', fee: 795 }, { name: 'Freedom Unlimited', fee: 0 }, { name: 'Freedom Flex', fee: 0 }, { name: 'Ink Business Cash', fee: 0 }, { name: 'Ink Business Unlimited', fee: 0 }],
     partners: ['united', 'southwest', 'jetblue', 'aeroplan', 'ba', 'flyingblue', 'krisflyer'],
   },
   amex: {
     id: 'amex', issuer: 'American Express', short: 'Amex', name: 'Membership Rewards', unit: 'points',
     accountUrl: 'https://global.americanexpress.com/rewards',
-    products: [{ name: 'Platinum Card', fee: 895 }, { name: 'Gold Card', fee: 325 }, { name: 'Green Card', fee: 150 }, { name: 'Business Platinum', fee: 895 }, { name: 'Business Gold', fee: 375 }, { name: 'EveryDay', fee: 0 }],
+    products: [{ name: 'Platinum Card', fee: 895 }, { name: 'Gold Card', fee: 325 }, { name: 'Green Card', fee: 150 }, { name: 'Business Platinum', fee: 895 }, { name: 'Business Gold', fee: 375 }, { name: 'EveryDay', fee: 0 }, { name: 'EveryDay Preferred', fee: 95 }, { name: 'Business Green', fee: 95 }, { name: 'Blue Business Plus', fee: 0 }],
     partners: ['delta', 'jetblue', 'aeroplan', 'ana', 'ba', 'cathay', 'emirates', 'etihad', 'flyingblue', 'qantas', 'qatar', 'krisflyer'],
   },
   citi: {
     id: 'citi', issuer: 'Citi', name: 'ThankYou Rewards', unit: 'points',
     accountUrl: 'https://www.thankyou.com',
-    products: [{ name: 'Strata Elite', fee: 595 }, { name: 'Strata Premier', fee: 95 }, { name: 'Strata', fee: 0 }, { name: 'Double Cash', fee: 0 }],
+    products: [{ name: 'Strata Elite', fee: 595 }, { name: 'Strata Premier', fee: 95 }, { name: 'Strata', fee: 0 }, { name: 'Double Cash', fee: 0 }, { name: 'Custom Cash', fee: 0 }, { name: 'Rewards Plus', fee: 0 }],
     partners: ['american', 'jetblue', 'flyingblue', 'cathay', 'emirates', 'etihad', 'qantas', 'qatar', 'krisflyer', 'turkish'],
   },
   capitalone: {
     id: 'capitalone', issuer: 'Capital One', name: 'Capital One Miles', unit: 'miles',
     accountUrl: 'https://www.capitalone.com/credit-cards/benefits/rewards/',
-    products: [{ name: 'Venture X', fee: 395 }, { name: 'Venture', fee: 95 }, { name: 'VentureOne', fee: 0 }, { name: 'Venture X Business', fee: 395 }, { name: 'Venture Business', fee: 95 }],
+    products: [{ name: 'Venture X', fee: 395 }, { name: 'Venture Rewards', fee: 95, aka: ['Venture'] }, { name: 'VentureOne', fee: 0 }, { name: 'Venture X Business', fee: 395 }, { name: 'Venture Business', fee: 95 }],
     partners: ['aeroplan', 'ba', 'cathay', 'emirates', 'etihad', 'flyingblue', 'qantas', 'krisflyer', 'turkish'],
   },
   bilt: {
@@ -49,11 +49,84 @@ export const CARD_PROGRAMS = {
     products: [{ name: 'Autograph Journey', fee: 95 }, { name: 'Autograph', fee: 0 }],
     partners: ['ba', 'flyingblue'],
   },
+
+  // Airline co-branded cards: the miles go straight to the airline programme in
+  // `earnsInto`, so there is no separate balance and nothing to transfer.
+  cb_united: {
+    id: 'cb_united', issuer: 'United', bank: 'Chase', earnsInto: 'united',
+    accountUrl: 'https://www.chase.com',
+    products: [{ name: 'United Gateway Card', fee: 0 }, { name: 'United Explorer Card', fee: 150 }, { name: 'United Quest Card', fee: 350 }, { name: 'United Club Card', fee: 695 }, { name: 'United Business Card', fee: 150 }, { name: 'United Club Business Card', fee: 695 }],
+    partners: [],
+  },
+  cb_delta: {
+    id: 'cb_delta', issuer: 'Delta', bank: 'American Express', earnsInto: 'delta',
+    accountUrl: 'https://www.americanexpress.com',
+    products: [{ name: 'Delta SkyMiles Blue', fee: 0 }, { name: 'Delta SkyMiles Gold', fee: 150 }, { name: 'Delta SkyMiles Platinum', fee: 350 }, { name: 'Delta SkyMiles Reserve', fee: 650 }, { name: 'Delta SkyMiles Gold Business', fee: 150 }, { name: 'Delta SkyMiles Platinum Business', fee: 350 }, { name: 'Delta SkyMiles Reserve Business', fee: 650 }],
+    partners: [],
+  },
+  cb_american: {
+    id: 'cb_american', issuer: 'American Airlines', bank: 'Citi', earnsInto: 'american',
+    accountUrl: 'https://www.citi.com',
+    products: [{ name: 'AAdvantage MileUp', fee: 0 }, { name: 'AAdvantage Platinum Select', fee: 150 }, { name: 'AAdvantage Globe', fee: 350 }, { name: 'AAdvantage Executive', fee: 695 }, { name: 'AAdvantage Business', fee: 150 }],
+    partners: [],
+  },
+  cb_southwest: {
+    id: 'cb_southwest', issuer: 'Southwest', bank: 'Chase', earnsInto: 'southwest',
+    accountUrl: 'https://www.chase.com',
+    products: [{ name: 'Southwest Rapid Rewards Plus', fee: 99 }, { name: 'Southwest Rapid Rewards Premier', fee: 149 }, { name: 'Southwest Rapid Rewards Priority', fee: 229 }, { name: 'Southwest Premier Business', fee: 149 }, { name: 'Southwest Performance Business', fee: 299 }],
+    partners: [],
+  },
+  cb_jetblue: {
+    id: 'cb_jetblue', issuer: 'JetBlue', bank: 'Barclays', earnsInto: 'jetblue',
+    accountUrl: 'https://www.barclaysus.com',
+    products: [{ name: 'JetBlue Card', fee: 0 }, { name: 'JetBlue Plus Card', fee: 99 }, { name: 'JetBlue Premier Card', fee: 499 }, { name: 'JetBlue Business Card', fee: 99 }],
+    partners: [],
+  },
+  cb_alaska: {
+    id: 'cb_alaska', issuer: 'Alaska Airlines', bank: 'Bank of America', earnsInto: 'alaska',
+    accountUrl: 'https://www.bankofamerica.com',
+    products: [{ name: 'Atmos Rewards Ascent', fee: 95 }, { name: 'Atmos Rewards Summit', fee: 395 }, { name: 'Atmos Rewards Business', fee: 95 }],
+    partners: [],
+  },
+  cb_aeroplan: {
+    id: 'cb_aeroplan', issuer: 'Air Canada', bank: 'Chase', earnsInto: 'aeroplan',
+    accountUrl: 'https://www.chase.com',
+    products: [{ name: 'Aeroplan Card', fee: 195 }],
+    partners: [],
+  },
+  cb_ba: {
+    id: 'cb_ba', issuer: 'British Airways', bank: 'Chase', earnsInto: 'ba',
+    accountUrl: 'https://www.chase.com',
+    products: [{ name: 'British Airways Visa Signature', fee: 95 }],
+    partners: [],
+  },
+  cb_flyingblue: {
+    id: 'cb_flyingblue', issuer: 'Air France KLM', bank: 'Bank of America', earnsInto: 'flyingblue',
+    accountUrl: 'https://www.bankofamerica.com',
+    products: [{ name: 'Air France KLM World Elite Mastercard', fee: 89 }],
+    partners: [],
+  },
+  cb_milesandmore: {
+    id: 'cb_milesandmore', issuer: 'Lufthansa', bank: 'Barclays', earnsInto: 'milesandmore',
+    accountUrl: 'https://www.barclaysus.com',
+    products: [{ name: 'Miles and More World Elite Mastercard', fee: 89 }],
+    partners: [],
+  },
+  cb_emirates: {
+    id: 'cb_emirates', issuer: 'Emirates', bank: 'Barclays', earnsInto: 'emirates',
+    accountUrl: 'https://www.barclaysus.com',
+    products: [{ name: 'Emirates Skywards Rewards', fee: 99 }, { name: 'Emirates Skywards Premium', fee: 499 }],
+    partners: [],
+  },
 };
 
 // The card programmes whose points can be moved to an airline programme.
 export const cardProgramsFor = (airlineProgramId) =>
   Object.values(CARD_PROGRAMS).filter(card => card.partners.includes(airlineProgramId));
+
+// The airline's own co-branded cards, whose miles are credited straight to the programme.
+export const cobrandFor = (airlineProgramId) =>
+  Object.values(CARD_PROGRAMS).find(card => card.earnsInto === airlineProgramId) || null;
 
 export const MAX_CARD_PROGRAMS = 10;
 
@@ -61,10 +134,14 @@ export const MAX_CARD_PROGRAMS = 10;
 export const cleanCardRecord = (record) => {
   const program = CARD_PROGRAMS[record && record.program];
   if (!program) return null;
-  const balance = record.balance !== '' && record.balance !== null && record.balance !== undefined && Number.isFinite(Number(record.balance))
+  const direct = !!program.earnsInto; // a co-branded card has no balance of its own
+  const balance = !direct && record.balance !== '' && record.balance !== null && record.balance !== undefined && Number.isFinite(Number(record.balance))
     ? Math.max(0, Math.min(99999999, Math.round(Number(record.balance)))) : null;
   // The card's name is words only: digits are removed so that a card number cannot be stored here.
-  const cardName = String(record.cardName || '').replace(/[^A-Za-z &'.-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const typedName = String(record.cardName || '').replace(/[^A-Za-z &'.-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  // A typed name that matches a listed card takes the list's spelling, so that its fee is known.
+  const known = findProduct(program.id, typedName);
+  const cardName = known ? known.name : typedName;
   const openedOn = isRealDay(record.openedOn) ? record.openedOn : '';
   const fee = record.annualFee;
   const annualFee = fee !== '' && fee !== null && fee !== undefined && Number.isFinite(Number(fee))
@@ -85,10 +162,26 @@ const isRealDay = (value) => {
   return y >= 1950 && y <= 2100 && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
 };
 
+// The listed card a name refers to, however it was typed: capitals, a leading
+// issuer name ("Citi Strata Premier") and a trailing "card" do not matter.
+const plainName = (name, program) => {
+  let text = String(name || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const lead of [program.issuer, program.short, program.bank].filter(Boolean)) {
+    const prefix = `${lead.toLowerCase()} `;
+    if (text.startsWith(prefix)) text = text.slice(prefix.length);
+  }
+  return text.replace(/ (credit )?card$/, '').trim();
+};
+export const findProduct = (programId, cardName) => {
+  const program = CARD_PROGRAMS[programId];
+  if (!program || !cardName) return null;
+  const wanted = plainName(cardName, program);
+  return program.products.find(p => p.name === cardName) || program.products.find(p => [p.name, ...(p.aka || [])].some(n => plainName(n, program) === wanted)) || null;
+};
+
 // The listed annual fee of a named card, or null when the card is not in the list.
 export const listedFee = (programId, cardName) => {
-  const program = CARD_PROGRAMS[programId];
-  const product = program && program.products.find(p => p.name === cardName);
+  const product = findProduct(programId, cardName);
   return product ? product.fee : null;
 };
 

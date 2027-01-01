@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, ExternalLink, Plus, ShieldCheck, Trash2, Edi
 import { modalOverlay, modalContent } from '../styles/constants';
 import { CARD_PROGRAMS, MAX_CARD_PROGRAMS, FEES_CHECKED, cleanCardRecord, listedFee, feeOf, nextRenewal } from '../services/cardRewards';
 import { LOYALTY_PROGRAMS } from '../services/loyaltyStatement';
-import { BANK_LOGOS } from '../data/airlineLogos';
+import { BANK_LOGOS, AIRLINE_LOGOS } from '../data/airlineLogos';
 
 const formatDay = (isoDate) => {
   const d = new Date(isoDate);
@@ -19,6 +19,7 @@ const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${Stri
 
 // "Chase Sapphire Reserve": the issuer's name in front unless the card's name already has it.
 const cardTitle = (program, name) => {
+  if (program.earnsInto) return name;
   const lead = program.short || program.issuer;
   return new RegExp(`^(${program.issuer}|${lead})\\b`, 'i').test(name) ? name : `${lead} ${name}`;
 };
@@ -57,7 +58,7 @@ const NO_FETCH_NOTE = 'Banks and card issuers do not allow other websites to ret
   + 'So LogBook never connects to your bank. You enter your points balance yourself, and never your full card number.';
 
 const IssuerLogo = ({ id }) => {
-  const logo = BANK_LOGOS[id];
+  const logo = CARD_PROGRAMS[id].earnsInto ? AIRLINE_LOGOS[CARD_PROGRAMS[id].earnsInto] : BANK_LOGOS[id];
   if (!logo) {
     const initials = CARD_PROGRAMS[id].issuer.split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
     return <span className="ff-logo ff-logo-text" aria-hidden="true">{initials}</span>;
@@ -115,7 +116,7 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
             <select id="card-product" style={field} value={picked} required onChange={(e) => pickCard(e.target.value)}>
               <option value="">Choose your card…</option>
               {Object.values(CARD_PROGRAMS).map(p => (
-                <optgroup key={p.id} label={`${p.issuer} · ${p.name}`}>
+                <optgroup key={p.id} label={p.earnsInto ? `${p.issuer} cards · ${LOYALTY_PROGRAMS[p.earnsInto].name} (${p.bank})` : `${p.issuer} · ${p.name}`}>
                   {p.products.map(card => (
                     <option key={card.name} value={`${p.id}|${card.name}`}>
                       {cardTitle(p, card.name)} · {card.fee === 0 ? 'no annual fee' : `$${card.fee} a year`}
@@ -155,11 +156,18 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
               ? `Listed fee for this card: ${listed === 0 ? 'none' : `$${listed}`} (looked up ${feesChecked}). Change it if yours differs.`
               : 'Enter the fee shown on your card statement.'} The fee is charged again each year on the date the card was opened.
           </div>
-          <div>
-            <label style={label} htmlFor="card-balance">Balance ({program.unit})</label>
-            <input id="card-balance" style={field} type="number" min="0" max="99999999" step="1" inputMode="numeric"
-              value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="e.g. 120000" />
-          </div>
+          {program.earnsInto ? (
+            <div style={{ fontSize: '12.5px', color: 'var(--text-2)' }} data-card-direct-note>
+              This card's {LOYALTY_PROGRAMS[program.earnsInto].unit} go straight to your {LOYALTY_PROGRAMS[program.earnsInto].name} account.
+              Keep that balance on its Frequent Flyer card.
+            </div>
+          ) : (
+            <div>
+              <label style={label} htmlFor="card-balance">Balance ({program.unit})</label>
+              <input id="card-balance" style={field} type="number" min="0" max="99999999" step="1" inputMode="numeric"
+                value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="e.g. 120000" />
+            </div>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: '10px', background: 'var(--tint-accent)', border: '1px solid var(--tint-accent-border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '16px', fontSize: '12.5px', color: 'var(--accent-text)', lineHeight: 1.5 }}>
@@ -225,6 +233,8 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
           {list.map((record) => {
             const program = CARD_PROGRAMS[record.program];
             if (!program) return null;
+            const linked = program.earnsInto ? (loyaltyPrograms || []).find(lp => lp.program === program.earnsInto) : null;
+            const shownBalance = program.earnsInto ? (linked ? linked.balance : null) : record.balance;
             const partners = program.partners.filter(id => LOYALTY_PROGRAMS[id]);
             const ordered = [...partners.filter(id => mine.includes(id)), ...partners.filter(id => !mine.includes(id))];
             return (
@@ -233,7 +243,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                     <IssuerLogo id={program.id} />
                     <div style={{ minWidth: 0 }}>
-                      <div className="stat-label">{program.name}</div>
+                      <div className="stat-label">{program.earnsInto ? `${LOYALTY_PROGRAMS[program.earnsInto].name} · ${program.bank}` : program.name}</div>
                       <div style={{ fontSize: '15px', fontWeight: 700, marginTop: '2px' }} data-card-name>
                         {record.cardName ? cardTitle(program, record.cardName) : program.issuer}
                         {record.last4 && <span className="num" style={{ color: 'var(--text-3)', fontWeight: 500 }}> ····{record.last4}</span>}
@@ -246,24 +256,36 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                 </div>
 
                 <div className="stat-hero-value headline-number num" style={{ fontSize: '32px', margin: '8px 0 2px' }}>
-                  {record.balance !== null && record.balance !== undefined ? record.balance.toLocaleString() : '—'}
-                  <small style={{ WebkitTextFillColor: 'var(--text-3)' }}>{program.unit}</small>
+                  {shownBalance !== null && shownBalance !== undefined ? shownBalance.toLocaleString() : '—'}
+                  <small style={{ WebkitTextFillColor: 'var(--text-3)' }}>{linked ? LOYALTY_PROGRAMS[program.earnsInto].unit : program.unit}</small>
                 </div>
-                <div className="stat-sub" style={{ whiteSpace: 'normal' }}>Updated {formatDay(record.updatedAt)}</div>
+                <div className="stat-sub" style={{ whiteSpace: 'normal' }}>
+                  {program.earnsInto
+                    ? (linked ? `Your ${LOYALTY_PROGRAMS[program.earnsInto].name} balance` : `Add ${LOYALTY_PROGRAMS[program.earnsInto].name} under Frequent Flyer to see the balance`)
+                    : `Updated ${formatDay(record.updatedAt)}`}
+                </div>
                 <RenewalNote record={record} />
 
-                <div className="ff-activity">
-                  <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <ArrowRight size={12} /> Can be moved to (check with {program.issuer}; partners change)
+                {program.earnsInto ? (
+                  <div className="ff-activity" data-card-direct>
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-3)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <ArrowRight size={12} /> Earns {LOYALTY_PROGRAMS[program.earnsInto].name} {LOYALTY_PROGRAMS[program.earnsInto].unit} directly. Issued by {program.bank}.
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                    {ordered.map(id => (
-                      <span key={id} className={`chip${mine.includes(id) ? ' chip-accent' : ''}`} title={mine.includes(id) ? 'You have a card for this programme' : LOYALTY_PROGRAMS[id].airline}>
-                        {LOYALTY_PROGRAMS[id].name}
-                      </span>
-                    ))}
+                ) : (
+                  <div className="ff-activity">
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <ArrowRight size={12} /> Can be moved to (check with {program.issuer}; partners change)
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                      {ordered.map(id => (
+                        <span key={id} className={`chip${mine.includes(id) ? ' chip-accent' : ''}`} title={mine.includes(id) ? 'You have a card for this programme' : LOYALTY_PROGRAMS[id].airline}>
+                          {LOYALTY_PROGRAMS[id].name}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="ff-actions">
                   <a className="btn btn-soft btn-sm" href={program.accountUrl} target="_blank" rel="noopener noreferrer">

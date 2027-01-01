@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { CARD_PROGRAMS, cleanCardRecord, cardProgramsFor, listedFee, feeOf, nextRenewal } from '../cardRewards';
+import { CARD_PROGRAMS, cleanCardRecord, cardProgramsFor, cobrandFor, listedFee, feeOf, nextRenewal } from '../cardRewards';
 import { LOYALTY_PROGRAMS } from '../loyaltyStatement';
 
 describe('card reward programmes', () => {
   it('names only airline programmes that exist as transfer partners', () => {
     for (const program of Object.values(CARD_PROGRAMS)) {
-      expect(program.partners.length).toBeGreaterThan(0);
+      if (program.earnsInto) expect(LOYALTY_PROGRAMS[program.earnsInto]).toBeTruthy();
+      else expect(program.partners.length).toBeGreaterThan(0);
       for (const id of program.partners) expect(LOYALTY_PROGRAMS[id]).toBeTruthy();
     }
   });
@@ -32,8 +33,32 @@ describe('card reward programmes', () => {
     expect(a.id).not.toBe(b.id);
     expect(cleanCardRecord(a).id).toBe(a.id);
   });
+  it('has airline co-branded cards, which carry no balance of their own', () => {
+    expect(cobrandFor('united').id).toBe('cb_united');
+    expect(cobrandFor('krisflyer')).toBe(null);
+    expect(listedFee('cb_delta', 'Delta SkyMiles Reserve')).toBe(650);
+    const rec = cleanCardRecord({ program: 'cb_united', cardName: 'United Quest Card', balance: 5000 });
+    expect(rec.balance).toBe(null);
+    expect(feeOf(rec)).toBe(350);
+    expect(cardProgramsFor('united').map(c => c.id)).toEqual(['chase', 'bilt']);
+  });
+  it('finds the fee of a card whose name was typed by hand', () => {
+    expect(listedFee('citi', 'Strata Premier')).toBe(95);
+    for (const typed of ['Citi Strata Premier', 'citi strata premier card', 'STRATA PREMIER', 'Strata Premier Card']) {
+      const rec = cleanCardRecord({ program: 'citi', cardName: typed });
+      expect(rec.cardName).toBe('Strata Premier');
+      expect(feeOf(rec)).toBe(95);
+    }
+    expect(feeOf(cleanCardRecord({ program: 'amex', cardName: 'Amex Gold' }))).toBe(325);
+    expect(cleanCardRecord({ program: 'capitalone', cardName: 'Venture' }).cardName).toBe('Venture Rewards');
+    expect(feeOf(cleanCardRecord({ program: 'capitalone', cardName: 'Capital One Venture Rewards Credit Card' }))).toBe(95);
+    expect(feeOf(cleanCardRecord({ program: 'capitalone', cardName: 'Venture X' }))).toBe(395);
+    // every listed card carries a yearly cost
+    for (const program of Object.values(CARD_PROGRAMS)) for (const card of program.products) expect(Number.isInteger(card.fee) && card.fee >= 0).toBe(true);
+    expect(feeOf(cleanCardRecord({ program: 'citi', cardName: 'Some Other Card' }))).toBe(null);
+  });
   it('knows the listed fee and lets the user correct it', () => {
-    for (const program of Object.values(CARD_PROGRAMS)) expect(program.products.length).toBeGreaterThan(1);
+    for (const program of Object.values(CARD_PROGRAMS)) expect(program.products.length).toBeGreaterThan(0);
     expect(listedFee('chase', 'Sapphire Preferred')).toBe(95);
     expect(listedFee('chase', 'Something Else')).toBe(null);
     expect(feeOf(cleanCardRecord({ program: 'amex', cardName: 'Platinum Card' }))).toBe(895);
