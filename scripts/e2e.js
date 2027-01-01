@@ -367,6 +367,11 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
 
   // ── frequent-flyer card: by hand, then from a pasted statement ──
   {
+    await page.locator('[data-loyalty-add]').hover();
+    await page.waitForTimeout(300);
+    const tip = page.locator('[data-loyalty-tip]');
+    check('hovering "Add programme" explains why accounts are not fetched automatically', (await tip.isVisible()) && /do not allow other websites/.test(await tip.innerText()));
+    await page.screenshot({ path: path.join(shots, 'e2e-loyalty-tip.png') });
     await page.locator('[data-loyalty-add]').click();
     await page.selectOption('#loyalty-program', 'united');
     await page.fill('#loyalty-number', 'AB123456');

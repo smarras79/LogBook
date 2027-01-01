@@ -14,6 +14,11 @@ const shortDay = (isoDate) => {
 };
 const maskNumber = (n) => (n.length > 4 ? `•••• ${n.slice(-4)}` : n);
 
+// Why the balance is typed or pasted and not fetched.
+const NO_FETCH_NOTE = 'Airlines do not allow other websites to retrieve your frequent-flyer account automatically: '
+  + 'their terms of use prohibit automated access and sharing your password with third parties. '
+  + 'So LogBook never connects to your airline account. You enter your details yourself, or paste your own statement.';
+
 // The airline's logo mark on a white tile, so it reads the same in both styles.
 const ProgramLogo = ({ id }) => {
   const logo = AIRLINE_LOGOS[id];
@@ -129,6 +134,7 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
         <div style={{ display: 'flex', gap: '10px', background: 'var(--tint-accent)', border: '1px solid var(--tint-accent-border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '16px', fontSize: '12.5px', color: 'var(--accent-text)', lineHeight: 1.5 }}>
           <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: '1px' }} />
           <div>
+            Airlines do not allow other websites to retrieve your frequent-flyer account automatically, so
             LogBook never asks for your airline password and never signs in to your airline account.
             A pasted statement is read <strong>only inside this browser</strong>: the balance, the status and the flight
             lines are kept, and everything else (card purchases, transfers, names, addresses) is discarded.
@@ -170,9 +176,13 @@ const LoyaltySection = ({ programs, flights, onChange, confirmRemove }) => {
           {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Frequent Flyer
         </h3>
         {canAdd && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog({ initial: null })} data-loyalty-add>
-            <Plus size={14} /> Add programme
-          </button>
+          <span className="tip-host">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog({ initial: null })} data-loyalty-add
+              aria-describedby="loyalty-add-tip">
+              <Plus size={14} /> Add programme
+            </button>
+            <span className="tip" role="tooltip" id="loyalty-add-tip" data-loyalty-tip>{NO_FETCH_NOTE}</span>
+          </span>
         )}
       </div>
 
