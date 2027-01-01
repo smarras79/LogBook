@@ -30,7 +30,7 @@ const ProgramLogo = ({ id }) => {
   }
   return (
     <span className="ff-logo" data-loyalty-logo>
-      <LogoMark logo={logo} size={logo.body ? 30 : 26} label={`${logo.title} logo`} />
+      <LogoMark logo={logo} size={logo.word || logo.filled ? 34 : logo.body ? 30 : 26} label={`${logo.title} logo`} />
     </span>
   );
 };

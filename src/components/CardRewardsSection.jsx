@@ -66,7 +66,7 @@ const IssuerLogo = ({ id, cardName }) => {
   }
   return (
     <span className="ff-logo">
-      <LogoMark logo={logo} size={logo.body ? 30 : 26} label={`${logo.title} logo`} />
+      <LogoMark logo={logo} size={logo.word || logo.filled ? 34 : logo.body ? 30 : 26} label={`${logo.title} logo`} />
     </span>
   );
 };

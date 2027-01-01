@@ -506,4 +506,4 @@ For issues or questions:
 
 ## Logo credits
 
-Airline, hotel and bank logo marks are shown only to identify each programme and remain trademarks of their owners. Filled marks come from [Simple Icons](https://simpleicons.org) (CC0). Line-drawn marks (Alaska Airlines, Cathay Pacific, ALL Accor, IHG, Wyndham, Citi, Capital One, Bilt) come from [Arcticons](https://github.com/Arcticons-Team/Arcticons), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unchanged apart from colour.
+Airline, hotel and bank logo marks are shown only to identify each programme and remain trademarks of their owners. Filled marks come from [Simple Icons](https://simpleicons.org) (CC0). Line-drawn marks (Alaska Airlines, Cathay Pacific, ALL Accor, IHG, Wyndham, Citi, Capital One, Bilt) come from [Arcticons](https://github.com/Arcticons-Team/Arcticons), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unchanged apart from colour. The Best Western mark comes from [theSVG](https://github.com/glincker/thesvg) (MIT). Hyatt and Choice Hotels have no freely licensed mark, so their names are set in type.

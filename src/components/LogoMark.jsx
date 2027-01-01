@@ -5,10 +5,19 @@ import React from 'react';
 // data files, never from a user or the network.
 const LogoMark = ({ logo, size, label }) => {
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true };
+  if (logo.word) {
+    // A name set in type, for a brand with no freely licensed mark.
+    return (
+      <svg viewBox="0 0 48 48" width={size} height={size} {...a11y}>
+        <text x="24" y="29" textAnchor="middle" fill={logo.color} fontSize="14" fontWeight="800"
+          textLength="42" lengthAdjust="spacingAndGlyphs" fontFamily="Georgia, 'Times New Roman', serif">{logo.word}</text>
+      </svg>
+    );
+  }
   if (logo.body) {
     return (
-      <svg viewBox="0 0 48 48" width={size} height={size} style={{ color: logo.color }} {...a11y}>
-        <g strokeWidth="2.6" dangerouslySetInnerHTML={{ __html: logo.body }} />
+      <svg viewBox={logo.box || '0 0 48 48'} width={size} height={size} style={{ color: logo.color }} {...a11y}>
+        <g strokeWidth={logo.filled ? undefined : '2.6'} dangerouslySetInnerHTML={{ __html: logo.body }} />
       </svg>
     );
   }
