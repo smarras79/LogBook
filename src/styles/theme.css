@@ -261,3 +261,4 @@ button[type="submit"] { background: var(--accent-gradient) !important; color: va
 .ff-alliance b { color: var(--accent-text); font-weight: 650; }
 /* With the Outlook button the header is full: the sign-out button keeps its icon only */
 .app-header:has([data-outlook-header]) .btn-label { display: none; }
+.ff-logo-text { color: #15202b; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; }

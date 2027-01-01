@@ -21,6 +21,17 @@ describe('miles earned estimate', () => {
     expect(estimateFlightMiles({ airline: 'British Airways', distance: 3451 }, [united, delta])).toBe(null);
     expect(estimateFlightMiles({ airline: 'United Airlines', distance: 100 }, [])).toBe(null);
   });
+  it('prefers the airline\'s own programme when two share an alliance', () => {
+    const aeroplan = { program: 'aeroplan', status: '35K' };
+    expect(estimateFlightMiles({ airline: 'Air Canada', distance: 1000 }, [united, aeroplan])).toMatchObject({ program: 'aeroplan', unit: 'points', miles: 500 });
+    expect(estimateFlightMiles({ airline: 'United Airlines', distance: 1000 }, [aeroplan, united]).program).toBe('united');
+    expect(estimateFlightMiles({ airline: 'Lufthansa', distance: 1000 }, [aeroplan, united]).program).toBe('aeroplan');
+  });
+  it('credits an airline outside the alliances only to its own programme', () => {
+    const emirates = { program: 'emirates', status: 'Gold' };
+    expect(estimateFlightMiles({ airline: 'Emirates', distance: 3000, paymentType: 'money', paymentAmount: '900' }, [emirates])).toMatchObject({ program: 'emirates', basis: 'distance', miles: 1500 });
+    expect(estimateFlightMiles({ airline: 'Ryanair', distance: 3000 }, [emirates])).toBe(null);
+  });
   it('shows no miles for an award ticket', () => {
     expect(estimateFlightMiles({ airline: 'Delta Air Lines', distance: 900, paymentType: 'miles', paymentAmount: '25000' }, [delta])).toMatchObject({ basis: 'award', miles: 0 });
   });

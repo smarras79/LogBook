@@ -6,57 +6,189 @@
 // (date, flight number, route, miles). Every other line is dropped, so that
 // card purchases, transfers and other non-flight activity are never stored.
 
+// The programmes a card can be added for. `alliance` is null for an airline
+// outside the three alliances; `allianceTiers` says what each status level
+// counts as on the alliance's other airlines.
 export const LOYALTY_PROGRAMS = {
   united: {
-    id: 'united',
-    airline: 'United Airlines',
-    name: 'MileagePlus',
+    id: 'united', airline: 'United Airlines', name: 'MileagePlus', unit: 'miles',
+    alliance: 'Star Alliance',
+    ownAirline: /\bunited\b/i,
+    keywords: /mileage\s?plus|united/gi,
     accountUrl: 'https://www.united.com/en/us/myunited',
     tiers: ['Member', 'Premier Silver', 'Premier Gold', 'Premier Platinum', 'Premier 1K', 'Global Services'],
-    keywords: /mileage\s?plus|united/gi,
-    flightPrefix: /^UA$/,
+    allianceTiers: { 'Premier Silver': 'Silver', 'Premier Gold': 'Gold', 'Premier Platinum': 'Gold', 'Premier 1K': 'Gold', 'Global Services': 'Gold' },
   },
   delta: {
-    id: 'delta',
-    airline: 'Delta Air Lines',
-    name: 'SkyMiles',
+    id: 'delta', airline: 'Delta Air Lines', name: 'SkyMiles', unit: 'miles',
+    alliance: 'SkyTeam',
+    ownAirline: /\bdelta\b/i,
+    keywords: /sky\s?miles|delta|medallion/gi,
     accountUrl: 'https://www.delta.com/myprofile/personal-details',
     tiers: ['Member', 'Silver Medallion', 'Gold Medallion', 'Platinum Medallion', 'Diamond Medallion', 'Delta 360'],
-    keywords: /sky\s?miles|delta|medallion/gi,
-    flightPrefix: /^DL$/,
+    allianceTiers: { 'Silver Medallion': 'Elite', 'Gold Medallion': 'Elite Plus', 'Platinum Medallion': 'Elite Plus', 'Diamond Medallion': 'Elite Plus', 'Delta 360': 'Elite Plus' },
   },
   american: {
-    id: 'american',
-    airline: 'American Airlines',
-    name: 'AAdvantage',
+    id: 'american', airline: 'American Airlines', name: 'AAdvantage', unit: 'miles',
+    alliance: 'Oneworld',
+    ownAirline: /\bamerican\b/i,
+    keywords: /aadvantage|american airlines/gi,
     accountUrl: 'https://www.aa.com/aadvantage-program/profile/account-summary',
     tiers: ['Member', 'Gold', 'Platinum', 'Platinum Pro', 'Executive Platinum', 'ConciergeKey'],
-    keywords: /aadvantage|american airlines/gi,
-    flightPrefix: /^AA$/,
+    allianceTiers: { 'Gold': 'Ruby', 'Platinum': 'Sapphire', 'Platinum Pro': 'Emerald', 'Executive Platinum': 'Emerald', 'ConciergeKey': 'Emerald' },
   },
-};
-
-// What each status level is worth across the programme's alliance.
-export const ALLIANCE_TIERS = {
-  united: {
+  aeroplan: {
+    id: 'aeroplan', airline: 'Air Canada', name: 'Aeroplan', unit: 'points',
     alliance: 'Star Alliance',
-    tiers: { 'Premier Silver': 'Silver', 'Premier Gold': 'Gold', 'Premier Platinum': 'Gold', 'Premier 1K': 'Gold', 'Global Services': 'Gold' },
+    ownAirline: /\bair canada\b/i,
+    keywords: /aeroplan|air canada/gi,
+    accountUrl: 'https://www.aircanada.com/aeroplan',
+    tiers: ['Member', '25K', '35K', '50K', '75K', 'Super Elite'],
+    allianceTiers: { '25K': 'Silver', '35K': 'Gold', '50K': 'Gold', '75K': 'Gold', 'Super Elite': 'Gold' },
   },
-  delta: {
+  milesandmore: {
+    id: 'milesandmore', airline: 'Lufthansa Group', name: 'Miles & More', unit: 'miles',
+    alliance: 'Star Alliance',
+    ownAirline: /\b(lufthansa|swiss|austrian|brussels airlines)\b/i,
+    keywords: /miles\s*(?:&|and)\s*more|lufthansa/gi,
+    accountUrl: 'https://www.miles-and-more.com',
+    tiers: ['Member', 'Frequent Traveller', 'Senator', 'HON Circle'],
+    allianceTiers: { 'Frequent Traveller': 'Silver', 'Senator': 'Gold', 'HON Circle': 'Gold' },
+  },
+  krisflyer: {
+    id: 'krisflyer', airline: 'Singapore Airlines', name: 'KrisFlyer', unit: 'miles',
+    alliance: 'Star Alliance',
+    ownAirline: /\bsingapore airlines\b/i,
+    keywords: /krisflyer|singapore airlines/gi,
+    accountUrl: 'https://www.singaporeair.com/krisflyer',
+    tiers: ['Member', 'Elite Silver', 'Elite Gold', 'PPS Club', 'Solitaire PPS Club'],
+    allianceTiers: { 'Elite Silver': 'Silver', 'Elite Gold': 'Gold', 'PPS Club': 'Gold', 'Solitaire PPS Club': 'Gold' },
+  },
+  turkish: {
+    id: 'turkish', airline: 'Turkish Airlines', name: 'Miles&Smiles', unit: 'miles',
+    alliance: 'Star Alliance',
+    ownAirline: /\bturkish\b/i,
+    keywords: /miles\s*&\s*smiles|turkish airlines/gi,
+    accountUrl: 'https://www.turkishairlines.com/en-int/miles-and-smiles/',
+    tiers: ['Classic', 'Classic Plus', 'Elite', 'Elite Plus'],
+    allianceTiers: { 'Classic Plus': 'Silver', 'Elite': 'Gold', 'Elite Plus': 'Gold' },
+  },
+  ana: {
+    id: 'ana', airline: 'ANA', name: 'ANA Mileage Club', unit: 'miles',
+    alliance: 'Star Alliance',
+    ownAirline: /\b(ana|all nippon)\b/i,
+    keywords: /ana mileage club|all nippon/gi,
+    accountUrl: 'https://www.ana.co.jp/en/us/amc/',
+    tiers: ['Member', 'Bronze', 'Platinum', 'Diamond'],
+    allianceTiers: { 'Bronze': 'Silver', 'Platinum': 'Gold', 'Diamond': 'Gold' },
+  },
+  flyingblue: {
+    id: 'flyingblue', airline: 'Air France · KLM', name: 'Flying Blue', unit: 'miles',
     alliance: 'SkyTeam',
-    tiers: { 'Silver Medallion': 'Elite', 'Gold Medallion': 'Elite Plus', 'Platinum Medallion': 'Elite Plus', 'Diamond Medallion': 'Elite Plus', 'Delta 360': 'Elite Plus' },
+    ownAirline: /\b(air france|klm)\b/i,
+    keywords: /flying\s?blue|air france|klm/gi,
+    accountUrl: 'https://www.flyingblue.com',
+    tiers: ['Explorer', 'Silver', 'Gold', 'Platinum', 'Ultimate'],
+    allianceTiers: { 'Silver': 'Elite', 'Gold': 'Elite Plus', 'Platinum': 'Elite Plus', 'Ultimate': 'Elite Plus' },
   },
-  american: {
+  ba: {
+    id: 'ba', airline: 'British Airways', name: 'The British Airways Club', unit: 'Avios',
     alliance: 'Oneworld',
-    tiers: { 'Gold': 'Ruby', 'Platinum': 'Sapphire', 'Platinum Pro': 'Emerald', 'Executive Platinum': 'Emerald', 'ConciergeKey': 'Emerald' },
+    ownAirline: /\bbritish airways\b/i,
+    keywords: /british airways|executive club|avios/gi,
+    accountUrl: 'https://www.britishairways.com/travel/echome/execclub/_gf/en_gb',
+    tiers: ['Blue', 'Bronze', 'Silver', 'Gold'],
+    allianceTiers: { 'Bronze': 'Ruby', 'Silver': 'Sapphire', 'Gold': 'Emerald' },
+  },
+  qatar: {
+    id: 'qatar', airline: 'Qatar Airways', name: 'Privilege Club', unit: 'Avios',
+    alliance: 'Oneworld',
+    ownAirline: /\bqatar\b/i,
+    keywords: /privilege club|qatar airways/gi,
+    accountUrl: 'https://www.qatarairways.com/en/Privilege-Club.html',
+    tiers: ['Burgundy', 'Silver', 'Gold', 'Platinum'],
+    allianceTiers: { 'Silver': 'Ruby', 'Gold': 'Sapphire', 'Platinum': 'Emerald' },
+  },
+  cathay: {
+    id: 'cathay', airline: 'Cathay Pacific', name: 'Cathay', unit: 'Asia Miles',
+    alliance: 'Oneworld',
+    ownAirline: /\bcathay\b/i,
+    keywords: /cathay|asia miles/gi,
+    accountUrl: 'https://www.cathaypacific.com/cx/en_US/membership.html',
+    tiers: ['Green', 'Silver', 'Gold', 'Diamond'],
+    allianceTiers: { 'Silver': 'Ruby', 'Gold': 'Sapphire', 'Diamond': 'Emerald' },
+  },
+  qantas: {
+    id: 'qantas', airline: 'Qantas', name: 'Qantas Frequent Flyer', unit: 'points',
+    alliance: 'Oneworld',
+    ownAirline: /\bqantas\b/i,
+    keywords: /qantas/gi,
+    accountUrl: 'https://www.qantas.com/au/en/frequent-flyer.html',
+    tiers: ['Bronze', 'Silver', 'Gold', 'Platinum', 'Platinum One'],
+    allianceTiers: { 'Silver': 'Ruby', 'Gold': 'Sapphire', 'Platinum': 'Emerald', 'Platinum One': 'Emerald' },
+  },
+  jal: {
+    id: 'jal', airline: 'Japan Airlines', name: 'JAL Mileage Bank', unit: 'miles',
+    alliance: 'Oneworld',
+    ownAirline: /\b(japan airlines|jal)\b/i,
+    keywords: /jal mileage bank|japan airlines/gi,
+    accountUrl: 'https://www.jal.co.jp/ar/en/jmb/',
+    tiers: ['Member', 'Crystal', 'Sapphire', 'JGC Premier', 'Diamond'],
+    allianceTiers: { 'Crystal': 'Ruby', 'Sapphire': 'Sapphire', 'JGC Premier': 'Emerald', 'Diamond': 'Emerald' },
+  },
+  alaska: {
+    id: 'alaska', airline: 'Alaska Airlines', name: 'Atmos Rewards', unit: 'points',
+    alliance: 'Oneworld',
+    ownAirline: /\b(alaska|hawaiian)\b/i,
+    keywords: /atmos rewards|mileage plan|alaska airlines/gi,
+    accountUrl: 'https://www.alaskaair.com/atmosrewards',
+    tiers: ['Member', 'Silver', 'Gold', 'Platinum', 'Titanium'],
+    allianceTiers: { 'Silver': 'Ruby', 'Gold': 'Sapphire', 'Platinum': 'Emerald', 'Titanium': 'Emerald' },
+  },
+  emirates: {
+    id: 'emirates', airline: 'Emirates', name: 'Skywards', unit: 'miles',
+    alliance: null,
+    ownAirline: /\bemirates\b/i,
+    keywords: /skywards|emirates/gi,
+    accountUrl: 'https://www.emirates.com/skywards/',
+    tiers: ['Blue', 'Silver', 'Gold', 'Platinum'],
+    allianceTiers: {},
+  },
+  etihad: {
+    id: 'etihad', airline: 'Etihad Airways', name: 'Etihad Guest', unit: 'miles',
+    alliance: null,
+    ownAirline: /\betihad\b/i,
+    keywords: /etihad guest|etihad/gi,
+    accountUrl: 'https://www.etihadguest.com',
+    tiers: ['Bronze', 'Silver', 'Gold', 'Platinum'],
+    allianceTiers: {},
+  },
+  southwest: {
+    id: 'southwest', airline: 'Southwest Airlines', name: 'Rapid Rewards', unit: 'points',
+    alliance: null,
+    ownAirline: /\bsouthwest\b/i,
+    keywords: /rapid rewards|southwest/gi,
+    accountUrl: 'https://www.southwest.com/rapid-rewards/',
+    tiers: ['Member', 'A-List', 'A-List Preferred'],
+    allianceTiers: {},
+  },
+  jetblue: {
+    id: 'jetblue', airline: 'JetBlue', name: 'TrueBlue', unit: 'points',
+    alliance: null,
+    ownAirline: /\bjetblue\b/i,
+    keywords: /trueblue|jetblue|mosaic/gi,
+    accountUrl: 'https://trueblue.jetblue.com',
+    tiers: ['Member', 'Mosaic 1', 'Mosaic 2', 'Mosaic 3', 'Mosaic 4'],
+    allianceTiers: {},
   },
 };
 
-// { alliance, tier } for a programme and status; tier is null when the status
-// carries no alliance-wide level (an ordinary member).
+// { alliance, tier } for a programme and status. `alliance` is null when the
+// airline is in no alliance; `tier` is null when the status carries no
+// alliance-wide level (an ordinary member).
 export const allianceTierOf = (programId, status) => {
-  const entry = ALLIANCE_TIERS[programId];
-  return entry ? { alliance: entry.alliance, tier: entry.tiers[status] || null } : null;
+  const program = LOYALTY_PROGRAMS[programId];
+  return program ? { alliance: program.alliance, tier: program.allianceTiers[status] || null } : null;
 };
 
 export const MAX_LOYALTY_PROGRAMS = 10;
@@ -107,8 +239,8 @@ export const detectProgram = (text) => {
 };
 
 const BALANCE_PATTERNS = [
-  /(?:miles?\s+balance|current\s+balance|balance|available\s+miles|miles\s+available|total\s+miles|award\s+miles|redeemable\s+miles)\s*[:\-–]?\s*([\d][\d,.\s]{0,14}\d|\d)/i,
-  /([\d][\d,]{0,14})\s+(?:award\s+|redeemable\s+|available\s+|total\s+)?miles\s+(?:balance|available)/i,
+  /(?:(?:miles?|points?|avios)\s+balance|current\s+balance|balance|available\s+(?:miles|points|avios)|(?:miles|points|avios)\s+available|total\s+(?:miles|points|avios)|award\s+miles|redeemable\s+miles)\s*[:\-–]?\s*([\d][\d,.\s]{0,14}\d|\d)/i,
+  /([\d][\d,]{0,14})\s+(?:award\s+|redeemable\s+|available\s+|total\s+)?(?:miles|points|avios)\s+(?:balance|available)/i,
 ];
 const findBalance = (text) => {
   for (const re of BALANCE_PATTERNS) {
@@ -123,14 +255,14 @@ const findBalance = (text) => {
 // Status level. Names that are ordinary words ("Gold", "Platinum", "Member")
 // only count next to a word that shows they are a status.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const WEAK_TIER = /^(Member|Gold|Platinum)$/;
+const isWeakTier = (tier) => !/\s/.test(tier) && !/^(Senator|ConciergeKey|25K|35K|50K|75K)$/.test(tier);
 const findStatus = (text, program) => {
   const tiers = [...program.tiers].sort((a, b) => b.length - a.length);
   for (const tier of tiers) {
-    if (tier === 'Member') continue;
+    if (tier === program.tiers[0]) continue;
     const name = escapeRe(tier).replace(/\s+/g, '\\s+');
-    const re = WEAK_TIER.test(tier)
-      ? new RegExp(`(?:status|elite|level|tier|aadvantage)[^\\n]{0,24}\\b${name}\\b|\\b${name}\\b\\s+(?:status|member|elite)`, 'i')
+    const re = isWeakTier(tier)
+      ? new RegExp(`(?:status|level|tier|aadvantage)[^\\n]{0,24}\\b${name}\\b|\\b${name}\\b\\s+(?:status|member|tier|level)`, 'i')
       : new RegExp(`\\b${name}\\b`, 'i');
     if (re.test(text)) return tier;
   }
@@ -138,14 +270,14 @@ const findStatus = (text, program) => {
 };
 
 const findMemberNumber = (text) => {
-  const m = /(?:mileage\s?plus|sky\s?miles|aadvantage|member(?:ship)?|account|frequent\s+flyer)\s*(?:number|no\.?|#)\s*[:#]?\s*([A-Za-z0-9*•xX]{5,14})\b/i.exec(text);
+  const m = /(?:mileage\s?plus|sky\s?miles|aadvantage|aeroplan|krisflyer|skywards|flying\s?blue|member(?:ship)?|account|frequent\s+flyer|card)\s*(?:number|no\.?|#)\s*[:#]?\s*([A-Za-z0-9*•xX]{5,14})\b/i.exec(text);
   if (!m || !/\d/.test(m[1])) return null;
   return m[1].toUpperCase();
 };
 
 const FLIGHT_NUMBER = /\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{1,4})\b/;
 const ROUTE = /\b([A-Z]{3})\s*(?:-|–|—|to|→|>|\/)\s*([A-Z]{3})\b/;
-const MILES_AT_END = /(?<![$€£\d.,])([+\-−–]?\s?\d[\d,]{0,9})(?:\s*(?:award\s+)?(?:miles|mi))?\s*$/i;
+const MILES_AT_END = /(?<![$€£\d.,])([+\-−–]?\s?\d[\d,]{0,9})(?:\s*(?:award\s+)?(?:miles|mi|points|pts|avios))?\s*$/i;
 
 // One statement line (already stripped of its date) as a flight, or null.
 const readFlightLine = (date, rest) => {
@@ -245,7 +377,7 @@ export const cleanProgramRecord = (record) => {
   return {
     program: program.id,
     memberNumber: String(record.memberNumber || '').replace(/[^A-Za-z0-9*•]/g, '').slice(0, 20).toUpperCase(),
-    status: program.tiers.includes(record.status) ? record.status : 'Member',
+    status: program.tiers.includes(record.status) ? record.status : program.tiers[0],
     balance,
     updatedAt: record.updatedAt || new Date().toISOString(),
     activity: (record.activity || []).slice(0, MAX_ACTIVITY).map(a => ({

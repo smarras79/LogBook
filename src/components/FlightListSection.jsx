@@ -293,9 +293,9 @@ const FlightListSection = ({
             <span style={{ opacity: 0.8 }}>{co2Diff > 0 ? `(🚗+${Math.round(co2Diff)})` : `(🚗${Math.round(co2Diff)})`}</span>
           </span>
           {earned && (
-            <span className="chip chip-earn" data-earn-estimate title={`Estimated ${earned.programName} miles. ${earned.note}`}>
+            <span className="chip chip-earn" data-earn-estimate title={`Estimated ${earned.programName} ${earned.unit}. ${earned.note}`}>
               <Award size={11} />
-              {earned.basis === 'award' ? `no ${earned.programName} miles (award)` : `≈ ${earned.miles.toLocaleString()} ${earned.programName} mi`}
+              {earned.basis === 'award' ? `no ${earned.programName} ${earned.unit} (award)` : `≈ ${earned.miles.toLocaleString()} ${earned.programName} ${earned.unit === 'miles' ? 'mi' : earned.unit}`}
               {earned.basis === 'distance' && <span style={{ opacity: 0.75 }}>rough</span>}
             </span>
           )}

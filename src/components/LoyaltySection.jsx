@@ -17,7 +17,10 @@ const maskNumber = (n) => (n.length > 4 ? `•••• ${n.slice(-4)}` : n);
 // The airline's logo mark on a white tile, so it reads the same in both styles.
 const ProgramLogo = ({ id }) => {
   const logo = AIRLINE_LOGOS[id];
-  if (!logo) return null;
+  if (!logo) {
+    const initials = LOYALTY_PROGRAMS[id].airline.split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    return <span className="ff-logo ff-logo-text" data-loyalty-logo aria-hidden="true">{initials}</span>;
+  }
   return (
     <span className="ff-logo" data-loyalty-logo>
       <svg viewBox="0 0 24 24" width="26" height="26" role="img" aria-label={`${logo.title} logo`}>
@@ -33,7 +36,7 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
   const firstFree = Object.keys(LOYALTY_PROGRAMS).find(id => !taken.includes(id)) || 'united';
   const [programId, setProgramId] = useState(initial ? initial.program : firstFree);
   const [memberNumber, setMemberNumber] = useState(initial ? initial.memberNumber : '');
-  const [status, setStatus] = useState(initial ? initial.status : 'Member');
+  const [status, setStatus] = useState(initial ? initial.status : LOYALTY_PROGRAMS[firstFree].tiers[0]);
   const [balance, setBalance] = useState(initial && initial.balance !== null ? String(initial.balance) : '');
   const [activity, setActivity] = useState(initial ? initial.activity || [] : []);
   const [statement, setStatement] = useState('');
@@ -51,10 +54,11 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
     if (!editing && found.program && !taken.includes(found.program)) { target = found.program; setProgramId(target); }
     if (found.balance !== null) setBalance(String(found.balance));
     if (found.status && LOYALTY_PROGRAMS[target].tiers.includes(found.status)) setStatus(found.status);
+    else if (target !== programId) setStatus(LOYALTY_PROGRAMS[target].tiers[0]);
     if (found.memberNumber && !memberNumber) setMemberNumber(found.memberNumber);
     if (found.activity.length > 0) setActivity(found.activity);
     const parts = [];
-    if (found.balance !== null) parts.push(`balance ${found.balance.toLocaleString()} miles`);
+    if (found.balance !== null) parts.push(`balance ${found.balance.toLocaleString()} ${LOYALTY_PROGRAMS[target].unit}`);
     if (found.status) parts.push(`status ${found.status}`);
     parts.push(`${found.activity.length} flight line${found.activity.length === 1 ? '' : 's'}`);
     setReadNote({ ok: true, text: `Read: ${parts.join(', ')}.${found.skipped ? ` Other activity (${found.skipped} line${found.skipped === 1 ? '' : 's'}) was ignored.` : ''} Check the fields, then save.` });
@@ -81,7 +85,7 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
           <div>
             <label style={label} htmlFor="loyalty-program">Programme</label>
             <select id="loyalty-program" style={field} value={programId} disabled={editing}
-              onChange={(e) => { setProgramId(e.target.value); setStatus('Member'); }}>
+              onChange={(e) => { setProgramId(e.target.value); setStatus(LOYALTY_PROGRAMS[e.target.value].tiers[0]); }}>
               {Object.values(LOYALTY_PROGRAMS).map(p => (
                 <option key={p.id} value={p.id} disabled={!editing && taken.includes(p.id)}>{p.airline} · {p.name}</option>
               ))}
@@ -99,7 +103,7 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
               onChange={(e) => setMemberNumber(e.target.value)} placeholder="e.g. AB123456" />
           </div>
           <div>
-            <label style={label} htmlFor="loyalty-balance">Miles balance</label>
+            <label style={label} htmlFor="loyalty-balance">Balance ({program.unit})</label>
             <input id="loyalty-balance" style={field} type="number" min="0" max="99999999" step="1" inputMode="numeric"
               value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="e.g. 84312" />
           </div>
@@ -174,7 +178,7 @@ const LoyaltySection = ({ programs, flights, onChange, confirmRemove }) => {
 
       {expanded && list.length === 0 && (
         <div className="strip" style={{ color: 'var(--text-2)' }}>
-          <span>Keep your United, Delta and American miles balance and status next to your flights.</span>
+          <span>Keep the balance and status of your frequent-flyer programmes next to your flights.</span>
         </div>
       )}
 
@@ -201,12 +205,14 @@ const LoyaltySection = ({ programs, flights, onChange, confirmRemove }) => {
 
                 <div className="stat-hero-value headline-number num" style={{ fontSize: '32px', margin: '8px 0 2px' }} data-loyalty-balance>
                   {record.balance !== null && record.balance !== undefined ? record.balance.toLocaleString() : '—'}
-                  <small style={{ WebkitTextFillColor: 'var(--text-3)' }}>miles</small>
+                  <small style={{ WebkitTextFillColor: 'var(--text-3)' }}>{program.unit}</small>
                 </div>
                 <div className="ff-alliance" data-loyalty-alliance>
                   {allianceTier && allianceTier.tier
                     ? <>{record.status} counts as <b>{allianceTier.alliance} {allianceTier.tier}</b> on partner airlines</>
-                    : <>No {allianceTier ? allianceTier.alliance : 'alliance'} status at {record.status} level</>}
+                    : (allianceTier && allianceTier.alliance
+                      ? <>No {allianceTier.alliance} status at {record.status} level</>
+                      : <>{program.airline} is not in an airline alliance</>)}
                 </div>
                 <div className="stat-sub" style={{ whiteSpace: 'normal' }}>
                   Updated {formatDay(record.updatedAt)}

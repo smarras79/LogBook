@@ -5,10 +5,6 @@
 import { getAirlineAlliance } from '../utils/airlines';
 import { LOYALTY_PROGRAMS } from './loyaltyStatement';
 
-// A flight on an alliance partner can be credited to the programme of that alliance.
-const PROGRAM_ALLIANCE = { united: 'Star Alliance', delta: 'SkyTeam', american: 'Oneworld' };
-const OWN_AIRLINE = { united: /\bunited\b/i, delta: /\bdelta\b/i, american: /\bamerican\b/i };
-
 // Miles per US dollar of fare on the programme's own airline, by status.
 // United: the rates without a United credit card, in force since April 2026
 // (cardholders earn 3 more). Delta and American: 5 plus the status bonus.
@@ -25,9 +21,16 @@ export const DISTANCE_SHARE = { 'Economy': 0.5, 'Premium Economy': 1, 'Business'
 
 const MAX_PER_TICKET = 75000;
 
+const isOwnAirline = (id, airline) => LOYALTY_PROGRAMS[id].ownAirline.test(airline || '');
+const fits = (id, airline) => {
+  const program = LOYALTY_PROGRAMS[id];
+  if (!program) return false;
+  return isOwnAirline(id, airline) || (program.alliance !== null && program.alliance === getAirlineAlliance(airline));
+};
+// The user's programme for an airline: its own programme first, then one of the same alliance.
 const programFor = (airline, programs) => {
-  const alliance = getAirlineAlliance(airline);
-  return (programs || []).find(p => LOYALTY_PROGRAMS[p.program] && PROGRAM_ALLIANCE[p.program] === alliance) || null;
+  const list = (programs || []).filter(p => LOYALTY_PROGRAMS[p.program]);
+  return list.find(p => isOwnAirline(p.program, airline)) || list.find(p => fits(p.program, airline)) || null;
 };
 
 // Returns null when none of the user's programmes fits the flight, otherwise
@@ -43,18 +46,19 @@ export const estimateFlightMiles = (flight, programs) => {
   if (!record) return null;
   const id = record.program;
   const programName = LOYALTY_PROGRAMS[id].name;
-  const mine = segments.filter(s => PROGRAM_ALLIANCE[id] === getAirlineAlliance(s.airline));
+  const mine = segments.filter(s => fits(id, s.airline));
+  const unit = LOYALTY_PROGRAMS[id].unit;
   const amount = parseFloat(flight.paymentAmount);
 
   if (flight.paymentType === 'miles' && amount > 0) {
-    return { program: id, programName, miles: 0, basis: 'award', note: 'Paid with miles: award tickets normally earn no miles.' };
+    return { program: id, programName, unit, miles: 0, basis: 'award', note: 'Paid with miles: award tickets normally earn no miles.' };
   }
 
-  const allOwnAirline = mine.length === segments.length && segments.every(s => OWN_AIRLINE[id].test(s.airline || ''));
-  if (allOwnAirline && amount > 0) {
+  const allOwnAirline = mine.length === segments.length && segments.every(s => isOwnAirline(id, s.airline));
+  if (allOwnAirline && amount > 0 && MILES_PER_DOLLAR[id]) {
     const rate = MILES_PER_DOLLAR[id][record.status] || MILES_PER_DOLLAR[id].Member;
     return {
-      program: id, programName, basis: 'fare',
+      program: id, programName, unit, basis: 'fare',
       miles: Math.min(MAX_PER_TICKET, Math.round(amount * rate)),
       note: `${rate} miles per dollar at ${record.status} status on the amount you entered (taxes are not deducted, card bonuses are not included).`,
     };
@@ -64,9 +68,9 @@ export const estimateFlightMiles = (flight, programs) => {
   const miles = Math.round(mine.reduce((sum, s) => sum + s.distance * (DISTANCE_SHARE[s.serviceClass] || DISTANCE_SHARE.Economy), 0) * roundTrip);
   if (miles <= 0) return null;
   return {
-    program: id, programName, basis: 'distance', miles,
+    program: id, programName, unit, basis: 'distance', miles,
     note: allOwnAirline
-      ? 'Rough figure from the distance and cabin. Enter what you paid for this flight to get an estimate from the fare.'
+      ? (MILES_PER_DOLLAR[id] ? 'Rough figure from the distance and cabin. Enter what you paid for this flight to get an estimate from the fare.' : 'Rough figure from the distance and cabin.')
       : 'Rough figure from the distance and cabin: partner flights earn a share of the distance that depends on the fare class.',
   };
 };

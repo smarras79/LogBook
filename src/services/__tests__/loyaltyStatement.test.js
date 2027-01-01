@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseStatement, detectProgram, isInLogbook, cleanProgramRecord, allianceTierOf } from '../loyaltyStatement';
+import { parseStatement, detectProgram, isInLogbook, cleanProgramRecord, allianceTierOf, LOYALTY_PROGRAMS } from '../loyaltyStatement';
 
 const UNITED = `
 MileagePlus account summary
@@ -113,6 +113,29 @@ describe('frequent-flyer statement reader', () => {
     expect(allianceTierOf('american', 'Gold').tier).toBe('Ruby');
     expect(allianceTierOf('american', 'Executive Platinum').tier).toBe('Emerald');
     expect(allianceTierOf('united', 'Member')).toEqual({ alliance: 'Star Alliance', tier: null });
+  });
+
+  it('knows the other programmes too', () => {
+    expect(Object.keys(LOYALTY_PROGRAMS).length).toBeGreaterThanOrEqual(19);
+    for (const program of Object.values(LOYALTY_PROGRAMS)) {
+      expect(program.tiers.length).toBeGreaterThan(1);
+      for (const tier of Object.keys(program.allianceTiers)) expect(program.tiers).toContain(tier);
+      if (!program.alliance) expect(Object.keys(program.allianceTiers)).toEqual([]);
+    }
+    expect(allianceTierOf('aeroplan', '50K')).toEqual({ alliance: 'Star Alliance', tier: 'Gold' });
+    expect(allianceTierOf('milesandmore', 'Frequent Traveller').tier).toBe('Silver');
+    expect(allianceTierOf('flyingblue', 'Silver').tier).toBe('Elite');
+    expect(allianceTierOf('ba', 'Silver').tier).toBe('Sapphire');
+    expect(allianceTierOf('emirates', 'Gold')).toEqual({ alliance: null, tier: null });
+  });
+
+  it('reads statements in points and Avios', () => {
+    const ba = parseStatement('The British Airways Club\nSilver member\nAvios balance: 61,200\n12 Sep 2026 BA117 LHR-JFK 3,458 Avios');
+    expect(ba).toMatchObject({ program: 'ba', balance: 61200, status: 'Silver' });
+    expect(ba.activity).toEqual([{ date: '2026-09-12', flight: 'BA117', route: 'LHR-JFK', miles: 3458 }]);
+    const ac = parseStatement('Aeroplan\nStatus: 50K\nPoints balance 12,345');
+    expect(ac).toMatchObject({ program: 'aeroplan', balance: 12345, status: '50K' });
+    expect(cleanProgramRecord({ program: 'flyingblue', status: 'nonsense' }).status).toBe('Explorer');
   });
 
   it('stores a bounded, fixed-shape record', () => {
