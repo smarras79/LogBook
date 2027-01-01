@@ -405,22 +405,40 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   {
     await page.locator('[data-card-add]').hover();
     await page.waitForTimeout(300);
-    check('hovering the card "Add programme" explains why banks are not connected', (await page.locator('[data-card-tip]').isVisible()) && /never your card number/.test(await page.locator('[data-card-tip]').innerText()));
+    check('hovering the card "Add programme" explains why banks are not connected', (await page.locator('[data-card-tip]').isVisible()) && /never your full card number/.test(await page.locator('[data-card-tip]').innerText()));
     await page.locator('[data-card-add]').click();
     await page.selectOption('#card-program', 'chase');
+    await page.selectOption('#card-product', '__other');
     await page.locator('#card-name').pressSequentially('Sapphire 4111111111111111 Preferred');
     const typedName = await page.inputValue('#card-name');
+    await page.selectOption('#card-product', 'Sapphire Preferred');
+    const autoFee = await page.inputValue('#card-fee');
+    const opened = new Date(); opened.setFullYear(opened.getFullYear() - 2); opened.setDate(opened.getDate() + 20);
+    await page.fill('#card-opened', `${opened.getFullYear()}-${String(opened.getMonth() + 1).padStart(2, '0')}-${String(opened.getDate()).padStart(2, '0')}`);
     await page.fill('#card-balance', '120000');
     await page.locator('[data-card-dialog] button[type="submit"]').click();
-    const rewards = page.locator('[data-card-rewards-card="chase"]');
+    const rewards = page.locator('[data-card-rewards-card="chase"]').first();
     await rewards.waitFor({ timeout: 10000 }).catch(() => {});
     const text = await rewards.innerText().catch(() => '');
     check('a card rewards programme is saved with its balance, and digits cannot be typed into the card name', !/\d/.test(typedName) && /Ultimate Rewards/.test(text) && /120,000/.test(text) && !/4111/.test(text), typedName);
+    const renewalText = await rewards.locator('[data-card-renewal]').innerText().catch(() => '');
+    check('choosing the card fills in its annual fee, and the card counts the days to renewal', autoFee === '95' && /\$95 annual fee renews in 20 days/.test(renewalText) && /ff-renewal-warn/.test(await rewards.locator('[data-card-renewal]').getAttribute('class')), `${autoFee} / ${renewalText}`);
     check('the card shows the airline programmes its points can move to', /MileagePlus/.test(text) && /Aeroplan/.test(text));
     const partners = page.locator('[data-loyalty-card="united"] [data-loyalty-card-partner]');
     const partnerText = await page.locator('[data-loyalty-card="united"] [data-loyalty-cards]').innerText().catch(() => '');
     check('an airline card lists the card programmes that transfer to it, and marks the user\'s own', (await partners.count()) === 2 && /Chase/.test(partnerText) && /Bilt/.test(partnerText)
       && (await page.locator('[data-loyalty-card="united"] [data-loyalty-card-partner="chase"].ff-bank-mine').count()) === 1, partnerText);
+    // a second card of the same programme, told apart by its last four digits
+    await page.locator('[data-card-add]').click();
+    await page.selectOption('#card-program', 'chase');
+    await page.selectOption('#card-product', 'Sapphire Reserve');
+    await page.locator('#card-last4').pressSequentially('4111111111111111');
+    const typedLast4 = await page.inputValue('#card-last4');
+    await page.locator('[data-card-dialog] button[type="submit"]').click();
+    await page.locator('[data-card-dialog]').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+    const chaseCards = page.locator('[data-card-rewards-card="chase"]');
+    const secondText = await chaseCards.nth(1).innerText().catch(() => '');
+    check('the same programme can be added twice, and only four digits of a card number are kept', (await chaseCards.count()) === 2 && typedLast4 === '4111' && /Sapphire Reserve\s*····4111/.test(secondText) && /\$795/.test(secondText) && !/41111/.test(secondText), `${typedLast4} / ${secondText.slice(0, 80)}`);
     await page.screenshot({ path: path.join(shots, 'e2e-card-rewards.png') });
   }
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, ExternalLink, Plus, ShieldCheck, Trash2, Edit2, ArrowRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, Plus, ShieldCheck, Trash2, Edit2, ArrowRight, CalendarClock } from 'lucide-react';
 import { modalOverlay, modalContent } from '../styles/constants';
-import { CARD_PROGRAMS, MAX_CARD_PROGRAMS, cleanCardRecord } from '../services/cardRewards';
+import { CARD_PROGRAMS, MAX_CARD_PROGRAMS, FEES_CHECKED, cleanCardRecord, listedFee, feeOf, nextRenewal } from '../services/cardRewards';
 import { LOYALTY_PROGRAMS } from '../services/loyaltyStatement';
 import { BANK_LOGOS } from '../data/airlineLogos';
 
@@ -10,10 +10,45 @@ const formatDay = (isoDate) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
+const formatIsoDay = (isoDay) => {
+  const [y, m, d] = isoDay.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+};
+const feesChecked = new Date(`${FEES_CHECKED}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long' });
+const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+
+// The fee and how long until it is charged again.
+const RenewalNote = ({ record }) => {
+  const fee = feeOf(record);
+  const renewal = nextRenewal(record.openedOn);
+  const inDays = renewal && (renewal.days === 0 ? 'today' : renewal.days === 1 ? 'tomorrow' : `in ${renewal.days} days`);
+  let tone = 'calm';
+  let text;
+  if (fee === 0) {
+    text = <>No annual fee{renewal && <> · card anniversary {inDays}</>}</>;
+  } else if (!renewal) {
+    text = <>{fee !== null ? <><b>${fee.toLocaleString()}</b> annual fee. </> : 'Annual fee not set. '}Add the date you opened the card to see when it renews.</>;
+  } else {
+    tone = renewal.days <= 14 ? 'danger' : renewal.days <= 60 ? 'warn' : 'calm';
+    text = (
+      <>
+        {fee !== null ? <><b>${fee.toLocaleString()}</b> annual fee renews </> : 'The card renews '}
+        <b>{inDays}</b>, on {formatIsoDay(renewal.date)}. Decide before then whether to keep, downgrade or cancel it.
+      </>
+    );
+  }
+  return (
+    <div className={`ff-renewal ff-renewal-${tone}`} data-card-renewal data-days={renewal ? renewal.days : ''}>
+      <CalendarClock size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+      <span>{text}</span>
+    </div>
+  );
+};
+
 // Why the balance is typed and not fetched.
 const NO_FETCH_NOTE = 'Banks and card issuers do not allow other websites to retrieve your card account automatically: '
   + 'their terms of use prohibit automated access and sharing your sign-in details with third parties. '
-  + 'So LogBook never connects to your bank. You enter your points balance yourself, and never your card number.';
+  + 'So LogBook never connects to your bank. You enter your points balance yourself, and never your full card number.';
 
 const IssuerLogo = ({ id }) => {
   const logo = BANK_LOGOS[id];
@@ -30,17 +65,26 @@ const IssuerLogo = ({ id }) => {
   );
 };
 
-const CardDialog = ({ initial, taken, onSave, onCancel }) => {
-  const editing = !!initial;
-  const firstFree = Object.keys(CARD_PROGRAMS).find(id => !taken.includes(id)) || 'chase';
-  const [programId, setProgramId] = useState(initial ? initial.program : firstFree);
+const CardDialog = ({ initial, onSave, onCancel }) => {
+  const [programId, setProgramId] = useState(initial ? initial.program : 'chase');
+  const [last4, setLast4] = useState(initial ? initial.last4 || '' : '');
   const [cardName, setCardName] = useState(initial ? initial.cardName : '');
+  const [other, setOther] = useState(!!initial && !!initial.cardName && listedFee(initial.program, initial.cardName) === null);
+  const [openedOn, setOpenedOn] = useState(initial ? initial.openedOn || '' : '');
+  const [fee, setFee] = useState(initial && feeOf(initial) !== null ? String(feeOf(initial)) : '');
+  const listed = listedFee(programId, cardName);
+  const pickCard = (value) => {
+    if (value === '__other') { setOther(true); setCardName(''); setFee(''); return; }
+    setOther(false); setCardName(value);
+    const known = listedFee(programId, value);
+    setFee(known === null ? '' : String(known));
+  };
   const [balance, setBalance] = useState(initial && initial.balance !== null ? String(initial.balance) : '');
   const program = CARD_PROGRAMS[programId];
 
   const submit = (e) => {
     e.preventDefault();
-    const record = cleanCardRecord({ program: programId, cardName, balance: balance === '' ? null : Number(balance), updatedAt: new Date().toISOString() });
+    const record = cleanCardRecord({ id: initial ? initial.id : undefined, program: programId, cardName, last4: /^\d{4}$/.test(last4) ? last4 : '', balance: balance === '' ? null : Number(balance), openedOn, annualFee: fee === '' ? null : Number(fee), updatedAt: new Date().toISOString() });
     if (record) onSave(record);
   };
 
@@ -51,22 +95,56 @@ const CardDialog = ({ initial, taken, onSave, onCancel }) => {
     <div style={modalOverlay} role="dialog" aria-modal="true" aria-labelledby="card-rewards-title" data-card-dialog>
       <form onSubmit={submit} style={{ ...modalContent, width: 'min(480px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
         <h2 id="card-rewards-title" style={{ margin: '0 0 14px', fontSize: '20px', fontWeight: 600 }}>
-          {editing ? `Update ${program.name}` : 'Add a card rewards programme'}
+          {initial ? `Update ${program.name}` : 'Add a credit card'}
         </h2>
 
         <div style={{ display: 'grid', gap: '12px', marginBottom: '14px' }}>
           <div>
             <label style={label} htmlFor="card-program">Programme</label>
-            <select id="card-program" style={field} value={programId} disabled={editing} onChange={(e) => setProgramId(e.target.value)}>
+            <select id="card-program" style={field} value={programId} onChange={(e) => { setProgramId(e.target.value); setCardName(''); setOther(false); setFee(''); }}>
               {Object.values(CARD_PROGRAMS).map(p => (
-                <option key={p.id} value={p.id} disabled={!editing && taken.includes(p.id)}>{p.issuer} · {p.name}</option>
+                <option key={p.id} value={p.id}>{p.issuer} · {p.name}</option>
               ))}
             </select>
           </div>
           <div>
-            <label style={label} htmlFor="card-name">Card name (optional, words only)</label>
-            <input id="card-name" style={field} value={cardName} maxLength={40} autoComplete="off"
-              onChange={(e) => setCardName(e.target.value.replace(/\d/g, ''))} placeholder="e.g. Sapphire Preferred" />
+            <label style={label} htmlFor="card-product">Card</label>
+            <select id="card-product" style={field} value={other ? '__other' : cardName} onChange={(e) => pickCard(e.target.value)}>
+              <option value="">Choose your card…</option>
+              {program.products.map(p => (
+                <option key={p.name} value={p.name}>{p.name} · {p.fee === 0 ? 'no annual fee' : `$${p.fee} a year`}</option>
+              ))}
+              <option value="__other">Another card…</option>
+            </select>
+          </div>
+          {other && (
+            <div>
+              <label style={label} htmlFor="card-name">Card name (words only)</label>
+              <input id="card-name" style={field} value={cardName} maxLength={40} autoComplete="off"
+                onChange={(e) => setCardName(e.target.value.replace(/\d/g, ''))} placeholder="e.g. Sapphire Preferred" />
+            </div>
+          )}
+          <div>
+            <label style={label} htmlFor="card-last4">Last 4 digits (optional)</label>
+            <input id="card-last4" style={{ ...field, maxWidth: '140px' }} value={last4} maxLength={4} inputMode="numeric" autoComplete="off" pattern="\d{4}"
+              title="Four digits, or leave empty" onChange={(e) => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1234" />
+            <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginTop: '4px' }}>Only to tell your cards apart. Never the full number.</div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div>
+              <label style={label} htmlFor="card-opened">Date opened</label>
+              <input id="card-opened" style={field} type="date" min="1950-01-01" max={todayIso()} value={openedOn} onChange={(e) => setOpenedOn(e.target.value)} />
+            </div>
+            <div>
+              <label style={label} htmlFor="card-fee">Annual fee (US$)</label>
+              <input id="card-fee" style={field} type="number" min="0" max="10000" step="1" inputMode="numeric"
+                value={fee} onChange={(e) => setFee(e.target.value)} placeholder="e.g. 95" />
+            </div>
+          </div>
+          <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginTop: '-6px' }} data-card-fee-note>
+            {listed !== null
+              ? `Listed fee for this card: ${listed === 0 ? 'none' : `$${listed}`} (looked up ${feesChecked}). Change it if yours differs.`
+              : 'Enter the fee shown on your card statement.'} The fee is charged again each year on the date the card was opened.
           </div>
           <div>
             <label style={label} htmlFor="card-balance">Balance ({program.unit})</label>
@@ -78,8 +156,9 @@ const CardDialog = ({ initial, taken, onSave, onCancel }) => {
         <div style={{ display: 'flex', gap: '10px', background: 'var(--tint-accent)', border: '1px solid var(--tint-accent-border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '16px', fontSize: '12.5px', color: 'var(--accent-text)', lineHeight: 1.5 }}>
           <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: '1px' }} />
           <div>
-            <strong>Never enter a card number here.</strong> LogBook keeps only the programme, the card's name and the points
-            balance you type. Banks do not allow other websites to retrieve your card account automatically, so LogBook never
+            <strong>Never enter a full card number here.</strong> LogBook keeps only the programme, the card's name, its last
+            four digits if you add them, the date
+            you opened it, its annual fee and the points balance you type. Banks do not allow other websites to retrieve your card account automatically, so LogBook never
             asks for your bank sign-in and never connects to your bank.
           </div>
         </div>
@@ -98,17 +177,16 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
   const [expanded, setExpanded] = useState(() => { try { return localStorage.getItem('cardRewardsExpanded') !== 'false'; } catch (e) { return true; } });
   const [dialog, setDialog] = useState(null);
   const list = cards || [];
-  const taken = list.map(c => c.program);
   const mine = (loyaltyPrograms || []).map(p => p.program);
-  const canAdd = taken.length < Math.min(MAX_CARD_PROGRAMS, Object.keys(CARD_PROGRAMS).length);
+  const canAdd = list.length < MAX_CARD_PROGRAMS;
 
   const toggle = () => setExpanded(v => { try { localStorage.setItem('cardRewardsExpanded', String(!v)); } catch (e) { /* ignore */ } return !v; });
   const save = async (record) => {
-    const next = taken.includes(record.program) ? list.map(c => (c.program === record.program ? record : c)) : [...list, record];
+    const next = list.some(c => c.id === record.id) ? list.map(c => (c.id === record.id ? record : c)) : [...list, record];
     if (await onChange(next)) setDialog(null);
   };
   const remove = async (record) => {
-    if (await confirmRemove(CARD_PROGRAMS[record.program])) onChange(list.filter(c => c.program !== record.program));
+    if (await confirmRemove(CARD_PROGRAMS[record.program])) onChange(list.filter(c => c.id !== record.id));
   };
 
   return (
@@ -120,7 +198,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
         {canAdd && (
           <span className="tip-host">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog({ initial: null })} data-card-add aria-describedby="card-add-tip">
-              <Plus size={14} /> Add programme
+              <Plus size={14} /> Add card
             </button>
             <span className="tip" role="tooltip" id="card-add-tip" data-card-tip>{NO_FETCH_NOTE}</span>
           </span>
@@ -141,7 +219,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
             const partners = program.partners.filter(id => LOYALTY_PROGRAMS[id]);
             const ordered = [...partners.filter(id => mine.includes(id)), ...partners.filter(id => !mine.includes(id))];
             return (
-              <div key={record.program} className="card ff-card" data-card-rewards-card={record.program}>
+              <div key={record.id} className="card ff-card" data-card-rewards-card={record.program}>
                 <div className="ff-card-head">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                     <IssuerLogo id={program.id} />
@@ -150,7 +228,9 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                       <div style={{ fontSize: '15px', fontWeight: 700, marginTop: '2px' }}>{program.name}</div>
                     </div>
                   </div>
-                  {record.cardName && <span className="tag tag-biz">{record.cardName}</span>}
+                  {(record.cardName || record.last4) && (
+                    <span className="tag tag-biz" data-card-name>{record.cardName}{record.last4 && <span className="num"> ····{record.last4}</span>}</span>
+                  )}
                 </div>
 
                 <div className="stat-hero-value headline-number num" style={{ fontSize: '32px', margin: '8px 0 2px' }}>
@@ -158,6 +238,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                   <small style={{ WebkitTextFillColor: 'var(--text-3)' }}>{program.unit}</small>
                 </div>
                 <div className="stat-sub" style={{ whiteSpace: 'normal' }}>Updated {formatDay(record.updatedAt)}</div>
+                <RenewalNote record={record} />
 
                 <div className="ff-activity">
                   <div style={{ fontSize: '11.5px', color: 'var(--text-3)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -190,7 +271,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
         </div>
       )}
 
-      {dialog && <CardDialog initial={dialog.initial} taken={dialog.initial ? [] : taken} onSave={save} onCancel={() => setDialog(null)} />}
+      {dialog && <CardDialog initial={dialog.initial} onSave={save} onCancel={() => setDialog(null)} />}
     </section>
   );
 };

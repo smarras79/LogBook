@@ -2568,7 +2568,7 @@ const FlightTracker = () => {
           loyaltyPrograms={loyaltyPrograms}
           onChange={saveCardPrograms}
           confirmRemove={(program) => showConfirm(
-            `Your ${program.name} balance will be removed from LogBook. Your card account is not affected.`,
+            `This card and its ${program.name} balance will be removed from LogBook. Your card account is not affected.`,
             { title: `Remove ${program.name}?`, danger: true, confirmLabel: 'Remove' })}
         />
       )}
