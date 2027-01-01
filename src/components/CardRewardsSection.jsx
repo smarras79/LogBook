@@ -17,6 +17,12 @@ const formatIsoDay = (isoDay) => {
 const feesChecked = new Date(`${FEES_CHECKED}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long' });
 const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 
+// "Chase Sapphire Reserve": the issuer's name in front unless the card's name already has it.
+const cardTitle = (program, name) => {
+  const lead = program.short || program.issuer;
+  return new RegExp(`^(${program.issuer}|${lead})\\b`, 'i').test(name) ? name : `${lead} ${name}`;
+};
+
 // The fee and how long until it is charged again.
 const RenewalNote = ({ record }) => {
   const fee = feeOf(record);
@@ -73,12 +79,17 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
   const [openedOn, setOpenedOn] = useState(initial ? initial.openedOn || '' : '');
   const [fee, setFee] = useState(initial && feeOf(initial) !== null ? String(feeOf(initial)) : '');
   const listed = listedFee(programId, cardName);
+  // One list of specific cards: the value is "<programme>|<card>".
   const pickCard = (value) => {
-    if (value === '__other') { setOther(true); setCardName(''); setFee(''); return; }
-    setOther(false); setCardName(value);
-    const known = listedFee(programId, value);
+    const [nextProgram, name] = value.split('|');
+    if (!CARD_PROGRAMS[nextProgram]) { setCardName(''); setOther(false); setFee(''); return; }
+    setProgramId(nextProgram);
+    if (name === '__other') { setOther(true); setCardName(''); setFee(''); return; }
+    setOther(false); setCardName(name);
+    const known = listedFee(nextProgram, name);
     setFee(known === null ? '' : String(known));
   };
+  const picked = other ? `${programId}|__other` : (cardName ? `${programId}|${cardName}` : '');
   const [balance, setBalance] = useState(initial && initial.balance !== null ? String(initial.balance) : '');
   const program = CARD_PROGRAMS[programId];
 
@@ -95,33 +106,31 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
     <div style={modalOverlay} role="dialog" aria-modal="true" aria-labelledby="card-rewards-title" data-card-dialog>
       <form onSubmit={submit} style={{ ...modalContent, width: 'min(480px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
         <h2 id="card-rewards-title" style={{ margin: '0 0 14px', fontSize: '20px', fontWeight: 600 }}>
-          {initial ? `Update ${program.name}` : 'Add a credit card'}
+          {initial ? 'Update your card' : 'Add a credit card'}
         </h2>
 
         <div style={{ display: 'grid', gap: '12px', marginBottom: '14px' }}>
           <div>
-            <label style={label} htmlFor="card-program">Programme</label>
-            <select id="card-program" style={field} value={programId} onChange={(e) => { setProgramId(e.target.value); setCardName(''); setOther(false); setFee(''); }}>
-              {Object.values(CARD_PROGRAMS).map(p => (
-                <option key={p.id} value={p.id}>{p.issuer} · {p.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
             <label style={label} htmlFor="card-product">Card</label>
-            <select id="card-product" style={field} value={other ? '__other' : cardName} onChange={(e) => pickCard(e.target.value)}>
+            <select id="card-product" style={field} value={picked} required onChange={(e) => pickCard(e.target.value)}>
               <option value="">Choose your card…</option>
-              {program.products.map(p => (
-                <option key={p.name} value={p.name}>{p.name} · {p.fee === 0 ? 'no annual fee' : `$${p.fee} a year`}</option>
+              {Object.values(CARD_PROGRAMS).map(p => (
+                <optgroup key={p.id} label={`${p.issuer} · ${p.name}`}>
+                  {p.products.map(card => (
+                    <option key={card.name} value={`${p.id}|${card.name}`}>
+                      {cardTitle(p, card.name)} · {card.fee === 0 ? 'no annual fee' : `$${card.fee} a year`}
+                    </option>
+                  ))}
+                  <option value={`${p.id}|__other`}>Another {p.issuer} card…</option>
+                </optgroup>
               ))}
-              <option value="__other">Another card…</option>
             </select>
           </div>
           {other && (
             <div>
               <label style={label} htmlFor="card-name">Card name (words only)</label>
               <input id="card-name" style={field} value={cardName} maxLength={40} autoComplete="off"
-                onChange={(e) => setCardName(e.target.value.replace(/\d/g, ''))} placeholder="e.g. Sapphire Preferred" />
+                onChange={(e) => setCardName(e.target.value.replace(/\d/g, ''))} placeholder="e.g. Sapphire Preferred" required />
             </div>
           )}
           <div>
@@ -224,12 +233,15 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                     <IssuerLogo id={program.id} />
                     <div style={{ minWidth: 0 }}>
-                      <div className="stat-label">{program.issuer}</div>
-                      <div style={{ fontSize: '15px', fontWeight: 700, marginTop: '2px' }}>{program.name}</div>
+                      <div className="stat-label">{program.name}</div>
+                      <div style={{ fontSize: '15px', fontWeight: 700, marginTop: '2px' }} data-card-name>
+                        {record.cardName ? cardTitle(program, record.cardName) : program.issuer}
+                        {record.last4 && <span className="num" style={{ color: 'var(--text-3)', fontWeight: 500 }}> ····{record.last4}</span>}
+                      </div>
                     </div>
                   </div>
-                  {(record.cardName || record.last4) && (
-                    <span className="tag tag-biz" data-card-name>{record.cardName}{record.last4 && <span className="num"> ····{record.last4}</span>}</span>
+                  {feeOf(record) !== null && (
+                    <span className="tag tag-biz" data-card-fee>{feeOf(record) === 0 ? 'No fee' : `$${feeOf(record).toLocaleString()} / yr`}</span>
                   )}
                 </div>
 
@@ -260,8 +272,8 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog({ initial: record })} data-card-update>
                     <Edit2 size={13} /> Update
                   </button>
-                  <button type="button" className="icon-btn icon-btn-danger" style={{ marginLeft: 'auto' }} title={`Remove ${program.name}`}
-                    aria-label={`Remove ${program.name}`} onClick={() => remove(record)}>
+                  <button type="button" className="icon-btn icon-btn-danger" style={{ marginLeft: 'auto' }} title="Remove this card"
+                    aria-label="Remove this card" onClick={() => remove(record)}>
                     <Trash2 size={14} />
                   </button>
                 </div>
