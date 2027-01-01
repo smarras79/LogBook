@@ -43,7 +43,7 @@ const FlightFormModal = ({
              <div style={{textAlign:'center', padding:'40px'}}>
                  <Loader2 className="animate-spin" size={40} style={{marginBottom:'20px'}}/>
                  <div>{formData.checkLandmarks ? 'Analyzing route & landmarks...' : 'Saving flight...'}</div>
-                 <div style={{fontSize:'12px', color:'#aab6c0', marginTop:'10px'}}>{statusMsg}</div>
+                 <div style={{fontSize:'12px', color:'var(--text-2)', marginTop:'10px'}}>{statusMsg}</div>
              </div>
          ) : (
             <form onSubmit={onSubmit} style={{ display: 'grid', gap: '15px' }}>
@@ -89,14 +89,14 @@ const FlightFormModal = ({
                             padding: '10px 12px', cursor: 'pointer', borderBottom: '1px solid var(--border)',
                             display: 'flex', justifyContent: 'space-between', alignItems: 'center'
                           }}
-                          onMouseEnter={e => e.target.style.background = '#10141a'}
-                          onMouseLeave={e => e.target.style.background = '#10141a'}
+                          onMouseEnter={e => e.target.style.background = 'var(--surface)'}
+                          onMouseLeave={e => e.target.style.background = 'var(--surface)'}
                         >
                           <div>
-                            <span style={{ fontWeight: 'bold', color: '#e8eef2' }}>{airport.code}</span>
-                            <span style={{ color: '#aab6c0', marginLeft: '8px', fontSize: '13px' }}>{airport.city}</span>
+                            <span style={{ fontWeight: 'bold', color: 'var(--text)' }}>{airport.code}</span>
+                            <span style={{ color: 'var(--text-2)', marginLeft: '8px', fontSize: '13px' }}>{airport.city}</span>
                           </div>
-                          <span style={{ fontSize: '11px', color: '#7d8a95' }}>{airport.country}</span>
+                          <span style={{ fontSize: '11px', color: 'var(--text-3)' }}>{airport.country}</span>
                         </div>
                       ))}
                     </div>
@@ -131,15 +131,15 @@ const FlightFormModal = ({
                     transition: 'all 0.2s ease'
                   }}
                   onMouseEnter={e => {
-                    e.currentTarget.style.background = '#161b22';
-                    e.currentTarget.style.borderColor = '#232a33';
+                    e.currentTarget.style.background = 'var(--surface-2)';
+                    e.currentTarget.style.borderColor = 'var(--surface-3)';
                   }}
                   onMouseLeave={e => {
-                    e.currentTarget.style.background = '#10141a';
-                    e.currentTarget.style.borderColor = '#232a33';
+                    e.currentTarget.style.background = 'var(--surface)';
+                    e.currentTarget.style.borderColor = 'var(--surface-3)';
                   }}
                 >
-                  <ArrowLeftRight size={18} color="#aab6c0" />
+                  <ArrowLeftRight size={18} color="var(--text-2)" />
                 </button>
 
                 {/* Destination Input with Autocomplete */}
@@ -182,14 +182,14 @@ const FlightFormModal = ({
                             padding: '10px 12px', cursor: 'pointer', borderBottom: '1px solid var(--border)',
                             display: 'flex', justifyContent: 'space-between', alignItems: 'center'
                           }}
-                          onMouseEnter={e => e.target.style.background = '#10141a'}
-                          onMouseLeave={e => e.target.style.background = '#10141a'}
+                          onMouseEnter={e => e.target.style.background = 'var(--surface)'}
+                          onMouseLeave={e => e.target.style.background = 'var(--surface)'}
                         >
                           <div>
-                            <span style={{ fontWeight: 'bold', color: '#e8eef2' }}>{airport.code}</span>
-                            <span style={{ color: '#aab6c0', marginLeft: '8px', fontSize: '13px' }}>{airport.city}</span>
+                            <span style={{ fontWeight: 'bold', color: 'var(--text)' }}>{airport.code}</span>
+                            <span style={{ color: 'var(--text-2)', marginLeft: '8px', fontSize: '13px' }}>{airport.city}</span>
                           </div>
-                          <span style={{ fontSize: '11px', color: '#7d8a95' }}>{airport.country}</span>
+                          <span style={{ fontSize: '11px', color: 'var(--text-3)' }}>{airport.country}</span>
                         </div>
                       ))}
                     </div>
@@ -204,11 +204,11 @@ const FlightFormModal = ({
                 gap: '10px',
                 cursor: 'pointer',
                 fontSize: '14px',
-                color: '#e8eef2',
+                color: 'var(--text)',
                 padding: '10px 12px',
-                background: formData.hasLayover ? 'hsla(190, 75%, 55%, 0.10)' : '#10141a',
+                background: formData.hasLayover ? 'hsla(190, 75%, 55%, 0.10)' : 'var(--surface)',
                 borderRadius: '8px',
-                border: formData.hasLayover ? '1px solid #30c9e8' : '1px solid #232a33'
+                border: formData.hasLayover ? '1px solid #30c9e8' : '1px solid var(--surface-3)'
               }}>
                 <input
                   type="checkbox"
@@ -238,13 +238,13 @@ const FlightFormModal = ({
                   borderRadius: '12px',
                   border: '1px dashed var(--border)'
                 }}>
-                  <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '12px', fontWeight: '600' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '12px', fontWeight: '600' }}>
                     CONNECTION AIRPORTS
                   </div>
 
                   {formData.viaAirports.map((via, idx) => (
                     <div key={idx} style={{ display: 'flex', gap: '8px', marginBottom: '10px', alignItems: 'center' }}>
-                      <span style={{ fontSize: '11px', color: '#7d8a95', minWidth: '50px' }}>Via {idx + 1}:</span>
+                      <span style={{ fontSize: '11px', color: 'var(--text-3)', minWidth: '50px' }}>Via {idx + 1}:</span>
                       <div style={{ flex: 1, position: 'relative' }}>
                         <input
                           placeholder={`Connection ${idx + 1} (code or city)`}
@@ -301,14 +301,14 @@ const FlightFormModal = ({
                                   padding: '8px 12px', cursor: 'pointer', borderBottom: '1px solid var(--border)',
                                   display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px'
                                 }}
-                                onMouseEnter={e => e.target.style.background = '#10141a'}
-                                onMouseLeave={e => e.target.style.background = '#10141a'}
+                                onMouseEnter={e => e.target.style.background = 'var(--surface)'}
+                                onMouseLeave={e => e.target.style.background = 'var(--surface)'}
                               >
                                 <div>
-                                  <span style={{ fontWeight: 'bold', color: '#e8eef2' }}>{airport.code}</span>
-                                  <span style={{ color: '#aab6c0', marginLeft: '6px' }}>{airport.city}</span>
+                                  <span style={{ fontWeight: 'bold', color: 'var(--text)' }}>{airport.code}</span>
+                                  <span style={{ color: 'var(--text-2)', marginLeft: '6px' }}>{airport.city}</span>
                                 </div>
-                                <span style={{ fontSize: '10px', color: '#7d8a95' }}>{airport.country}</span>
+                                <span style={{ fontSize: '10px', color: 'var(--text-3)' }}>{airport.country}</span>
                               </div>
                             ))}
                           </div>
@@ -332,7 +332,7 @@ const FlightFormModal = ({
                           }}
                           style={{
                             background: 'hsla(0, 80%, 60%, 0.12)',
-                            color: '#e76a6a',
+                            color: 'var(--danger-text)',
                             border: 'none',
                             borderRadius: '6px',
                             padding: '8px',
@@ -360,7 +360,7 @@ const FlightFormModal = ({
                     }}
                     style={{
                       background: 'hsla(190, 75%, 55%, 0.10)',
-                      color: '#6ee0f7',
+                      color: 'var(--cyan-text)',
                       border: 'none',
                       borderRadius: '6px',
                       padding: '8px 12px',
@@ -385,7 +385,7 @@ const FlightFormModal = ({
                   borderRadius: '12px',
                   border: '1px dashed hsla(50, 75%, 55%, 0.35)'
                 }}>
-                  <div style={{ fontSize: '12px', color: '#f7bf6e', marginBottom: '12px', fontWeight: '600' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--warn-text)', marginBottom: '12px', fontWeight: '600' }}>
                     FLIGHT DETAILS PER LEG
                   </div>
 
@@ -407,7 +407,7 @@ const FlightFormModal = ({
                       }}>
                         <div style={{
                           fontSize: '12px',
-                          color: '#f2a373',
+                          color: 'var(--warn-text)',
                           fontWeight: '600',
                           marginBottom: '10px',
                           display: 'flex',
@@ -416,7 +416,7 @@ const FlightFormModal = ({
                         }}>
                           <span style={{
                             background: '#e9b635',
-                            color: '#eea277',
+                            color: 'var(--warn-text)',
                             padding: '2px 8px',
                             borderRadius: '10px',
                             fontSize: '10px'
@@ -510,7 +510,7 @@ const FlightFormModal = ({
               {/* Date Section */}
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '11px', color: '#7d8a95', marginBottom: '4px' }}>
+                  <div style={{ fontSize: '11px', color: 'var(--text-3)', marginBottom: '4px' }}>
                     {formData.isRoundTrip ? 'Departure Date' : 'Flight Date'}
                   </div>
                   <input
@@ -523,7 +523,7 @@ const FlightFormModal = ({
                 </div>
                 {formData.isRoundTrip && (
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '11px', color: '#7d8a95', marginBottom: '4px' }}>Return Date</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-3)', marginBottom: '4px' }}>Return Date</div>
                     <input
                       type="date"
                       required
@@ -544,11 +544,11 @@ const FlightFormModal = ({
                   gap: '10px',
                   cursor: editingFlight ? 'default' : 'pointer',
                   fontSize: '14px',
-                  color: '#e8eef2',
-                  background: formData.isRoundTrip ? 'hsla(158, 75%, 55%, 0.10)' : '#10141a',
+                  color: 'var(--text)',
+                  background: formData.isRoundTrip ? 'hsla(158, 75%, 55%, 0.10)' : 'var(--surface)',
                   padding: '10px 12px',
                   borderRadius: '8px',
-                  border: formData.isRoundTrip ? '1px solid #30e8a5' : '1px solid #232a33',
+                  border: formData.isRoundTrip ? '1px solid #30e8a5' : '1px solid var(--surface-3)',
                   opacity: editingFlight && formData.isRoundTrip ? 0.8 : 1
                 }}>
                   <input
@@ -562,7 +562,7 @@ const FlightFormModal = ({
                     style={{ width: '18px', height: '18px', cursor: editingFlight ? 'default' : 'pointer' }}
                     disabled={editingFlight}
                   />
-                  <span style={{ fontWeight: formData.isRoundTrip ? '600' : 'normal', color: formData.isRoundTrip ? '#6ef7c5' : '#e8eef2' }}>
+                  <span style={{ fontWeight: formData.isRoundTrip ? '600' : 'normal', color: formData.isRoundTrip ? 'var(--accent-text)' : 'var(--text)' }}>
                     🔄 Round trip {editingFlight && formData.isRoundTrip ? '(2 flights)' : '(adds return flight automatically)'}
                   </span>
                 </label>
@@ -575,7 +575,7 @@ const FlightFormModal = ({
                 borderRadius: '12px',
                 border: '1px solid var(--border)'
               }}>
-                <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '10px', fontWeight: '600' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '10px', fontWeight: '600' }}>
                   PAYMENT (optional)
                 </div>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -599,7 +599,7 @@ const FlightFormModal = ({
                 </div>
               </div>
 
-              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '14px', color: '#e8eef2' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '14px', color: 'var(--text)' }}>
                 <input
                   type="checkbox"
                   checked={formData.checkLandmarks}

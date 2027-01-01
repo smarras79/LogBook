@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" style="color-scheme: dark">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,14 +12,14 @@
             color: #c5d0d8;
             margin: 0;
             padding: 0;
-            background-color: #07090d;
+            background-color: #141a22;
         }
 
         /* Layout Container */
         .container {
             max-width: 800px;
             margin: 40px auto;
-            background: #10141a;
+            background: #1c232d;
             border: 1px solid rgba(255,255,255,0.09);
             padding: 40px;
             
@@ -78,7 +78,21 @@
                 box-shadow: none;
             }
         }
+
+        /* Day style (the choice made with the switch on the site) */
+        :root { color-scheme: dark; }
+        :root[data-theme="light"] { color-scheme: light; }
+        [data-theme="light"] body { color: #2f3b47; background-color: #f2f5f8; }
+        [data-theme="light"] .container { background: #ffffff; border-color: rgba(15,23,42,0.11); }
+        [data-theme="light"] h1, [data-theme="light"] h2 { color: #15202b; border-color: rgba(15,23,42,0.14); }
+        [data-theme="light"] h3 { color: #465360; }
+        [data-theme="light"] a { color: #0e7490; }
+        [data-theme="light"] .google-compliance-box { background-color: rgba(8,145,178,0.07); border-left-color: #0891b2; }
+        [data-theme="light"] .highlight-title { color: #0e7490; }
+        [data-theme="light"] code { background: rgba(15,23,42,0.07); }
+        [data-theme="light"] .footer { color: #66727e; border-color: rgba(15,23,42,0.14); }
     </style>
+    <script>try { if (localStorage.getItem('theme') === 'light') document.documentElement.setAttribute('data-theme', 'light'); } catch (e) {}</script>
 </head>
 <body>
 

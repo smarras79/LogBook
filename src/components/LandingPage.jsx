@@ -1,5 +1,6 @@
 import React from 'react';
 import { Plane, Plus, Check, X, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
 
 const LandingPage = ({
   handleStartAddingFlights,
@@ -27,6 +28,7 @@ const LandingPage = ({
       justifyContent: 'center',
       padding: '20px'
     }}>
+      <ThemeToggle style={{ position: 'absolute', top: '16px', right: '16px' }} />
       {/* Logo and Title */}
       <div style={{
         display: 'flex',
@@ -55,7 +57,7 @@ const LandingPage = ({
             left: '-20px',
             right: '-20px',
             bottom: '-20px',
-            background: 'radial-gradient(circle at 30% 30%, rgba(255,255,255,0.2) 0%, transparent 50%)',
+            background: 'radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--ink) 20%, transparent) 0%, transparent 50%)',
           }} />
           <Plane size={56} color="#fff" style={{ transform: 'rotate(-30deg)' }} />
         </div>
@@ -76,7 +78,7 @@ const LandingPage = ({
         {/* Tagline */}
         <p style={{
           fontSize: '18px',
-          color: '#aab6c0',
+          color: 'var(--text-2)',
           margin: '0 0 8px 0',
           textAlign: 'center'
         }}>
@@ -124,7 +126,7 @@ const LandingPage = ({
             borderRadius: '25px',
             boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             fontSize: '14px',
-            color: '#e8eef2'
+            color: 'var(--text)'
           }}>
             <span style={{ fontSize: '16px' }}>{feature.icon}</span>
             {feature.text}
@@ -167,13 +169,13 @@ const LandingPage = ({
       <p style={{
         marginTop: '20px',
         fontSize: '14px',
-        color: '#aab6c0',
+        color: 'var(--text-2)',
         display: 'flex',
         alignItems: 'center',
         gap: '6px'
       }}>
-        <Check size={16} color="#72f3c4" />
-        <strong style={{ color: '#72f3c4' }}>100% FREE</strong> to sign up and track unlimited flights
+        <Check size={16} color="var(--accent-text)" />
+        <strong style={{ color: 'var(--accent-text)' }}>100% FREE</strong> to sign up and track unlimited flights
       </p>
 
       {/* Already have account link */}
@@ -186,7 +188,7 @@ const LandingPage = ({
         style={{
           background: 'transparent',
           border: 'none',
-          color: '#6063f1',
+          color: 'var(--indigo-text)',
           fontSize: '14px',
           cursor: 'pointer',
           marginTop: '16px',
@@ -205,7 +207,7 @@ const LandingPage = ({
         style={{
           background: 'transparent',
           border: 'none',
-          color: '#7d8a95',
+          color: 'var(--text-3)',
           fontSize: '13px',
           cursor: 'pointer',
           marginTop: '12px'
@@ -253,7 +255,7 @@ const LandingPage = ({
                 alignItems: 'center',
                 gap: '8px',
                 fontSize: '13px',
-                color: '#81e4c0'
+                color: 'var(--accent-text)'
               }}>
                 <Check size={16} />
                 Free forever • Unlimited flights • Full features
@@ -263,7 +265,7 @@ const LandingPage = ({
             {authError && (
               <div style={{
                 background: 'hsla(0, 80%, 60%, 0.12)',
-                color: '#e76a6a',
+                color: 'var(--danger-text)',
                 padding: '12px',
                 borderRadius: '8px',
                 marginBottom: '16px',
@@ -322,7 +324,7 @@ const LandingPage = ({
                     background: 'none',
                     border: 'none',
                     cursor: 'pointer',
-                    color: '#aab6c0'
+                    color: 'var(--text-2)'
                   }}
                 >
                   {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
@@ -346,14 +348,14 @@ const LandingPage = ({
               </button>
             </form>
 
-            <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '14px', color: '#aab6c0' }}>
+            <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '14px', color: 'var(--text-2)' }}>
               {authMode === 'login' ? "Don't have an account? " : "Already have an account? "}
               <button
                 onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#72f3c4',
+                  color: 'var(--accent-text)',
                   cursor: 'pointer',
                   fontWeight: '600',
                   fontSize: '14px'

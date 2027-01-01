@@ -51,6 +51,7 @@ import FlightFormModal from './components/FlightFormModal';
 import StatsSection from './components/StatsSection';
 import AuthModal from './components/AuthModal';
 import FlightListSection from './components/FlightListSection';
+import ThemeToggle from './components/ThemeToggle';
 import FlightMatchingSection from './components/FlightMatchingSection';
 import AdminDashboard from './components/AdminDashboard';
 
@@ -2079,9 +2080,10 @@ const FlightTracker = () => {
         </div>
         <div style={{ display: 'contents' }}>
           <span className="app-header-spacer" />
+          <ThemeToggle style={{ order: 8 }} />
           {/* Auth UI */}
           {authLoading ? (
-            <Loader2 className="animate-spin" size={20} style={{ color: '#7d8a95' }} />
+            <Loader2 className="animate-spin" size={20} style={{ color: 'var(--text-3)' }} />
           ) : authUser ? (
             <div style={{ display: 'contents' }}>
               {editingNickname ? (
@@ -2257,10 +2259,10 @@ const FlightTracker = () => {
       {/* Info banner for non-authenticated users */}
       {!authLoading && !authUser && (
         <div className="strip strip-warn">
-          <AlertCircle size={20} color="#f7b76e" />
+          <AlertCircle size={20} color="var(--warn-text)" />
           <div style={{ flex: 1, minWidth: '200px' }}>
-            <strong style={{ color: '#f2a373' }}>Sign in to start your logbook.</strong>
-            <span style={{ color: '#f7bf6e', marginLeft: '8px' }}>Your flights are saved to your account so you can reach them from any device.</span>
+            <strong style={{ color: 'var(--warn-text)' }}>Sign in to start your logbook.</strong>
+            <span style={{ color: 'var(--warn-text)', marginLeft: '8px' }}>Your flights are saved to your account so you can reach them from any device.</span>
           </div>
           <button 
             onClick={() => openAuthModal('signup')}
@@ -2281,22 +2283,22 @@ const FlightTracker = () => {
       )}
 
       {authUser && !emailVerified && (
-        <div role="status" data-verify-banner className="strip strip-warn" style={{ justifyContent: 'flex-start', color: '#fcd34d' }}>
+        <div role="status" data-verify-banner className="strip strip-warn" style={{ justifyContent: 'flex-start', color: 'var(--warn-text)' }}>
           <Mail size={18} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: '220px' }}>
             Please confirm your email address: open the link we sent to <strong>{authUser.email}</strong> (if it is not in your inbox, check your spam folder). Your logbook works meanwhile; the leaderboard, passenger finder and chat unlock by themselves as soon as you have.
           </span>
-          <button type="button" disabled={verifyBusy || resendWait > 0} onClick={resendVerificationEmail} data-resend-email style={{ background: 'var(--surface)', border: '1px solid hsla(48, 75%, 55%, 0.35)', color: '#f2a373', borderRadius: '6px', padding: '6px 12px', cursor: verifyBusy || resendWait > 0 ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: verifyBusy || resendWait > 0 ? 0.6 : 1 }}>
+          <button type="button" disabled={verifyBusy || resendWait > 0} onClick={resendVerificationEmail} data-resend-email style={{ background: 'var(--surface)', border: '1px solid hsla(48, 75%, 55%, 0.35)', color: 'var(--warn-text)', borderRadius: '6px', padding: '6px 12px', cursor: verifyBusy || resendWait > 0 ? 'not-allowed' : 'pointer', fontWeight: 600, opacity: verifyBusy || resendWait > 0 ? 0.6 : 1 }}>
             {resendWait > 0 ? `Resend email (${resendWait}s)` : 'Resend email'}
           </button>
         </div>
       )}
 
       {saveError && (
-        <div role="alert" style={{ background: 'hsla(0, 80%, 60%, 0.12)', border: '1px solid hsla(0, 75%, 55%, 0.35)', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', color: '#e87d7d', fontSize: '13px' }}>
+        <div role="alert" style={{ background: 'hsla(0, 80%, 60%, 0.12)', border: '1px solid hsla(0, 75%, 55%, 0.35)', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--danger-text)', fontSize: '13px' }}>
           <AlertCircle size={18} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1 }}>{saveError}</span>
-          <button type="button" onClick={() => authUser && flushFlights(authUser.uid)} style={{ background: 'var(--surface)', border: '1px solid hsla(0, 75%, 55%, 0.35)', color: '#e87d7d', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>Retry</button>
+          <button type="button" onClick={() => authUser && flushFlights(authUser.uid)} style={{ background: 'var(--surface)', border: '1px solid hsla(0, 75%, 55%, 0.35)', color: 'var(--danger-text)', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', fontWeight: 600 }}>Retry</button>
         </div>
       )}
 
@@ -2412,12 +2414,12 @@ const FlightTracker = () => {
       {authUser && (
         <div className="strip">
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
-            <Trophy size={20} color={contestOptIn ? '#f6bc5a' : '#7d8a95'} />
-            <span style={{ fontSize: '14px', color: '#e8eef2', fontWeight: '500' }}>
+            <Trophy size={20} color={contestOptIn ? 'var(--warn-text)' : 'var(--text-3)'} />
+            <span style={{ fontSize: '14px', color: 'var(--text)', fontWeight: '500' }}>
               {contestOptIn ? '🏆 Competing in Global Contest' : 'Global Travel Contest'}
             </span>
             {!contestOptIn && (
-              <span style={{ fontSize: '12px', color: '#aab6c0' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>
                 — Compare your stats worldwide
               </span>
             )}
@@ -2430,16 +2432,16 @@ const FlightTracker = () => {
               gap: '6px',
               cursor: contestLoading ? 'wait' : 'pointer',
               padding: '6px 12px',
-              background: contestOptIn ? 'var(--surface)' : '#10141a',
+              background: contestOptIn ? 'var(--surface)' : 'var(--surface)',
               borderRadius: '8px',
-              border: contestOptIn ? '1px solid #e8a430' : '1px solid #232a33',
+              border: contestOptIn ? '1px solid #e8a430' : '1px solid var(--surface-3)',
               fontSize: '13px',
               fontWeight: '600',
-              color: contestOptIn ? '#f2a373' : '#e8eef2',
+              color: contestOptIn ? 'var(--warn-text)' : 'var(--text)',
               opacity: contestLoading ? 0.7 : 1
             }}>
               {contestLoading ? (
-                <Loader2 className="animate-spin" size={14} style={{ color: '#f6bc5a' }} />
+                <Loader2 className="animate-spin" size={14} style={{ color: 'var(--warn-text)' }} />
               ) : (
                 <input
                   type="checkbox" data-contest-switch
@@ -2449,7 +2451,7 @@ const FlightTracker = () => {
                     width: '16px',
                     height: '16px',
                     cursor: 'pointer',
-                    accentColor: '#f6bc5a'
+                    accentColor: 'var(--warn-text)'
                   }}
                 />
               )}
@@ -2460,7 +2462,7 @@ const FlightTracker = () => {
               onClick={() => setShowLeaderboard(true)}
               style={{
                 background: 'var(--surface-3)',
-                color: '#fff',
+                color: 'var(--text)',
                 border: 'none',
                 padding: '6px 14px',
                 borderRadius: '8px',
@@ -2546,10 +2548,10 @@ const FlightTracker = () => {
               <AlertCircle size={20} color="#fff" />
             </div>
             <div>
-              <div style={{ fontWeight: '600', color: '#f2a373', fontSize: '14px' }}>
+              <div style={{ fontWeight: '600', color: 'var(--warn-text)', fontSize: '14px' }}>
                 New features available for your flights!
               </div>
-              <div style={{ fontSize: '12px', color: '#f7bf6e', marginTop: '2px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--warn-text)', marginTop: '2px' }}>
                 {getFlightsNeedingUpdate().length} flight{getFlightsNeedingUpdate().length > 1 ? 's' : ''} can be updated with country & continent data
               </div>
             </div>

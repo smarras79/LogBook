@@ -21,11 +21,11 @@ const open = (dialog) => new Promise((resolve) => {
 });
 
 const TONES = {
-  error:   { Icon: AlertCircle,   color: '#e76a6a', bg: 'hsla(0, 80%, 60%, 0.12)', title: 'Something went wrong' },
-  warning: { Icon: AlertTriangle, color: '#f7b76e', bg: 'hsla(47, 75%, 55%, 0.10)', title: 'Please check' },
-  success: { Icon: CheckCircle,   color: '#78edc2', bg: 'hsla(138, 75%, 55%, 0.10)', title: 'Done' },
-  info:    { Icon: Info,          color: '#60d8f0', bg: 'hsla(190, 75%, 55%, 0.10)', title: 'Good to know' },
-  danger:  { Icon: Trash2,        color: '#e76a6a', bg: 'hsla(0, 80%, 60%, 0.12)', title: 'Are you sure?' },
+  error:   { Icon: AlertCircle,   color: 'var(--danger-text)', bg: 'hsla(0, 80%, 60%, 0.12)', title: 'Something went wrong' },
+  warning: { Icon: AlertTriangle, color: 'var(--warn-text)', bg: 'hsla(47, 75%, 55%, 0.10)', title: 'Please check' },
+  success: { Icon: CheckCircle,   color: 'var(--accent-text)', bg: 'hsla(138, 75%, 55%, 0.10)', title: 'Done' },
+  info:    { Icon: Info,          color: 'var(--cyan-text)', bg: 'hsla(190, 75%, 55%, 0.10)', title: 'Good to know' },
+  danger:  { Icon: Trash2,        color: 'var(--danger-text)', bg: 'hsla(0, 80%, 60%, 0.12)', title: 'Are you sure?' },
 };
 
 // A message box with a single OK button. Resolves when it is closed.
@@ -136,11 +136,11 @@ export function AppDialogHost() {
             <Icon size={22} color={tone.color} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 id="app-dialog-title" style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#e8eef2' }}>
+            <h2 id="app-dialog-title" style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: 'var(--text)' }}>
               {title}
             </h2>
             <p id="app-dialog-message" style={{
-              margin: 0, fontSize: '14px', lineHeight: 1.5, color: '#e8eef2',
+              margin: 0, fontSize: '14px', lineHeight: 1.5, color: 'var(--text)',
               whiteSpace: 'pre-line', overflowWrap: 'anywhere',
             }}>
               {current.message}
@@ -151,14 +151,14 @@ export function AppDialogHost() {
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '24px', flexWrap: 'wrap' }}>
           {isConfirm && (
             <button type="button" onClick={() => close(false)}
-              style={{ ...baseButton, background: 'var(--surface)', color: '#e8eef2', border: '1px solid var(--border)' }}>
+              style={{ ...baseButton, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)' }}>
               {current.cancelLabel}
             </button>
           )}
           <button type="button" ref={primaryRef} onClick={() => close(true)}
             style={{
               ...baseButton, border: 'none', color: '#fff',
-              background: isConfirm && current.danger ? '#db2424' : '#1e242c',
+              background: isConfirm && current.danger ? '#db2424' : 'var(--surface-3)',
             }}>
             {isConfirm ? current.confirmLabel : current.okLabel}
           </button>
@@ -194,7 +194,7 @@ function ToastStack() {
           style={{
             pointerEvents: 'auto', cursor: 'pointer', maxWidth: '100%', boxSizing: 'border-box',
             display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 18px 12px 14px',
-            background: 'var(--surface-3)', color: '#fff', borderRadius: '14px', fontSize: '14px',
+            background: 'var(--surface-3)', color: 'var(--text)', borderRadius: '14px', fontSize: '14px',
             boxShadow: '0 10px 30px rgba(0,0,0,0.25)', animation: 'app-toast-in 0.2s ease-out',
           }}
         >
@@ -206,7 +206,7 @@ function ToastStack() {
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600 }}>{t.message}</div>
-            {t.detail && <div style={{ fontSize: '13px', color: '#7d8a95', marginTop: '2px' }}>{t.detail}</div>}
+            {t.detail && <div style={{ fontSize: '13px', color: 'var(--text-3)', marginTop: '2px' }}>{t.detail}</div>}
           </div>
         </div>
       ))}

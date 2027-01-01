@@ -91,7 +91,7 @@ const AllianceChip = ({ airline, dropdownId, openAllianceDropdown, setOpenAllian
                 <div key={mIdx} className="popover-item" style={isMatch ? { background: style.background, color: style.color, fontWeight: 600 } : undefined}>
                   <span style={{ color: style.color }}>✈</span>
                   {member}
-                  {isMatch && <span className="chip" style={{ marginLeft: 'auto', background: style.color, color: '#07090d', fontSize: '9px', fontWeight: 700 }}>YOUR FLIGHT</span>}
+                  {isMatch && <span className="chip" style={{ marginLeft: 'auto', background: style.color, color: 'var(--bg)', fontSize: '9px', fontWeight: 700 }}>YOUR FLIGHT</span>}
                 </div>
               );
             })}
@@ -241,10 +241,6 @@ const FlightListSection = ({
           )}
         </div>
 
-        <div className="ft-cell ft-landmarks" title={landmarks.join(', ')}>
-          {landmarks.join(', ')}
-        </div>
-
         <div className="ft-cell ft-distance num">
           <b>{milesOf(f).toLocaleString()} mi</b>
         </div>
@@ -308,6 +304,15 @@ const FlightListSection = ({
             </span>
           )}
         </div>
+
+        {/* Every landmark along the route */}
+        {landmarks.length > 0 && (
+          <div className="ft-marks" data-landmarks>
+            {landmarks.map(feat => (
+              <span key={feat} className="chip chip-mark"><Globe size={10} /> {feat}</span>
+            ))}
+          </div>
+        )}
 
         {/* Each leg of a trip with connections */}
         {hasMultipleLegs && (
@@ -373,7 +378,6 @@ const FlightListSection = ({
             <span>Route</span>
             <span>Flight</span>
             <span>Airline · Aircraft</span>
-            <span>Landmarks</span>
             <span style={{ textAlign: 'right' }}>Distance</span>
             <span>Class</span>
             <span />
@@ -418,16 +422,16 @@ const FlightListSection = ({
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#e8eef2' }}>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: 'var(--text)' }}>
                   Flight Notes
                 </h3>
                 {notesFlight && (
-                  <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#aab6c0' }}>
+                  <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-2)' }}>
                     {notesFlight.origin} → {notesFlight.destination} · {formatDate(notesFlight.date)}
                   </p>
                 )}
               </div>
-              <X size={20} style={{ cursor: 'pointer', color: '#7d8a95' }} onClick={closeNotes} />
+              <X size={20} style={{ cursor: 'pointer', color: 'var(--text-3)' }} onClick={closeNotes} />
             </div>
             <textarea
               value={notesDraft}
@@ -437,13 +441,13 @@ const FlightListSection = ({
                 width: '100%', height: '180px', resize: 'vertical',
                 border: '1px solid var(--border)', borderRadius: '10px',
                 padding: '12px', fontSize: '14px', lineHeight: '1.5',
-                fontFamily: 'inherit', color: '#e8eef2', outline: 'none',
+                fontFamily: 'inherit', color: 'var(--text)', outline: 'none',
                 boxSizing: 'border-box'
               }}
               autoFocus
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-              <span style={{ fontSize: '12px', color: notesDraft.length >= MAX_NOTES_LENGTH ? '#e76a6a' : '#7d8a95' }}>
+              <span style={{ fontSize: '12px', color: notesDraft.length >= MAX_NOTES_LENGTH ? 'var(--danger-text)' : 'var(--text-3)' }}>
                 {notesDraft.length} / {MAX_NOTES_LENGTH}
               </span>
               <div style={{ display: 'flex', gap: '10px' }}>
@@ -452,7 +456,7 @@ const FlightListSection = ({
                   style={{
                     padding: '8px 16px', borderRadius: '8px',
                     border: '1px solid var(--border)', background: 'var(--surface)',
-                    color: '#aab6c0', fontSize: '13px', cursor: 'pointer'
+                    color: 'var(--text-2)', fontSize: '13px', cursor: 'pointer'
                   }}
                 >
                   Cancel

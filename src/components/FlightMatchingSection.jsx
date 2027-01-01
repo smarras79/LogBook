@@ -32,12 +32,12 @@ const FlightMatchingSection = ({
               setShowFellowPassengers(false);
             }}
           >
-            <Users size={20} color={flightMatchingOptIn ? '#78edc2' : '#7d8a95'} />
-            <span style={{ fontSize: '14px', color: '#e8eef2', fontWeight: '500' }}>
+            <Users size={20} color={flightMatchingOptIn ? 'var(--accent-text)' : 'var(--text-3)'} />
+            <span style={{ fontSize: '14px', color: 'var(--text)', fontWeight: '500' }}>
               {flightMatchingOptIn ? `👥 Finding Fellow Passengers ${fellowPassengers.length > 0 ? `(${fellowPassengers.length} shared flights found)` : ''}` : 'Fellow Passenger Finder'}
             </span>
             {!flightMatchingOptIn && (
-              <span style={{ fontSize: '12px', color: '#aab6c0' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>
                 — See who else was on your flights
               </span>
             )}
@@ -67,7 +67,7 @@ const FlightMatchingSection = ({
                 <div style={{
                   fontSize: '13px',
                   fontWeight: '600',
-                  color: '#e8eef2',
+                  color: 'var(--text)',
                   marginBottom: '12px',
                   borderBottom: '1px solid var(--border)',
                   paddingBottom: '8px'
@@ -84,36 +84,36 @@ const FlightMatchingSection = ({
                   return (
                     <div key={`${passenger.uid}-${passenger.flightNumber}-${idx}`} style={{
                       padding: '12px',
-                      background: isFav ? 'hsla(0, 80%, 60%, 0.12)' : '#10141a',
+                      background: isFav ? 'hsla(0, 80%, 60%, 0.12)' : 'var(--surface)',
                       borderRadius: '8px',
                       marginBottom: '8px',
-                      border: isFav ? '1px solid hsla(0, 75%, 55%, 0.35)' : '1px solid #232a33'
+                      border: isFav ? '1px solid hsla(0, 75%, 55%, 0.35)' : '1px solid var(--surface-3)'
                     }}>
                       <div style={{
                         fontSize: '14px',
                         fontWeight: '600',
-                        color: '#e8eef2',
+                        color: 'var(--text)',
                         marginBottom: '6px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between'
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <User size={16} color="#78edc2" />
+                          <User size={16} color="var(--accent-text)" />
                           {passenger.nickname || 'Anonymous Traveler'}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <Heart
                             size={16}
-                            fill={isFav ? '#f15f5f' : 'none'}
-                            color={isFav ? '#f15f5f' : '#7d8a95'}
+                            fill={isFav ? 'var(--danger-text)' : 'none'}
+                            color={isFav ? 'var(--danger-text)' : 'var(--text-3)'}
                             style={{ cursor: 'pointer', transition: 'all 0.2s' }}
                             title={isFav ? 'Remove from favorites' : 'Add to favorites'}
                             onClick={(e) => { e.stopPropagation(); toggleFavoritePassenger(passenger.uid); }}
                           />
                           <MessageCircle
                             size={16}
-                            color="#5adcf6"
+                            color="var(--cyan-text)"
                             style={{ cursor: 'pointer' }}
                             title={`Chat with ${passenger.nickname || 'this passenger'}`}
                             onClick={(e) => { e.stopPropagation(); openChat(passenger); }}
@@ -122,7 +122,7 @@ const FlightMatchingSection = ({
                       </div>
                       <div style={{
                         fontSize: '12px',
-                        color: '#aab6c0',
+                        color: 'var(--text-2)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '4px'
@@ -136,7 +136,7 @@ const FlightMatchingSection = ({
                           <MapPin size={12} />
                           <span>{passenger.origin} → {passenger.destination}</span>
                         </div>
-                        <div style={{ fontSize: '11px', color: '#7d8a95' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--text-3)' }}>
                           {formatDate(passenger.date)}
                         </div>
                       </div>
@@ -153,12 +153,12 @@ const FlightMatchingSection = ({
             gap: '6px',
             cursor: 'pointer',
             padding: '6px 12px',
-            background: flightMatchingOptIn ? 'var(--surface)' : '#10141a',
+            background: flightMatchingOptIn ? 'var(--surface)' : 'var(--surface)',
             borderRadius: '8px',
-            border: flightMatchingOptIn ? '1px solid #35e4a4' : '1px solid #232a33',
+            border: flightMatchingOptIn ? '1px solid var(--accent-text)' : '1px solid var(--surface-3)',
             fontSize: '13px',
             fontWeight: '600',
-            color: flightMatchingOptIn ? '#81e4c0' : '#e8eef2'
+            color: flightMatchingOptIn ? 'var(--accent-text)' : 'var(--text)'
           }}>
             <input
               type="checkbox" data-finder-switch
@@ -168,7 +168,7 @@ const FlightMatchingSection = ({
                 width: '16px',
                 height: '16px',
                 cursor: 'pointer',
-                accentColor: '#78edc2'
+                accentColor: 'var(--accent-text)'
               }}
             />
             {flightMatchingOptIn ? 'Opted In' : 'Opt In'}

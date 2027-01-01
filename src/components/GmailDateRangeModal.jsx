@@ -33,7 +33,7 @@ const GmailDateRangeModal = ({ onCancel, onSearch, provider = 'gmail' }) => {
       <form onSubmit={submit} style={{ ...modalContent, maxWidth: '420px' }}>
         <h2 id="gmail-range-title" style={{ margin: '0 0 16px 0', fontSize: '20px', fontWeight: 600 }}>{outlook ? 'Find flights in Outlook' : 'Find flights in Gmail'}</h2>
 
-        <div style={{ display: 'flex', gap: '10px', background: 'hsla(138, 75%, 55%, 0.10)', border: '1px solid hsla(158, 75%, 55%, 0.35)', borderRadius: '10px', padding: '12px', marginBottom: '18px', fontSize: '12.5px', color: '#81e4c0', lineHeight: 1.5 }}>
+        <div style={{ display: 'flex', gap: '10px', background: 'hsla(138, 75%, 55%, 0.10)', border: '1px solid hsla(158, 75%, 55%, 0.35)', borderRadius: '10px', padding: '12px', marginBottom: '18px', fontSize: '12.5px', color: 'var(--accent-text)', lineHeight: 1.5 }}>
           <ShieldCheck size={20} style={{ flexShrink: 0, marginTop: '1px' }} />
           <div>
             Your email is read <strong>only inside this browser</strong>, with read-only access that is
@@ -51,7 +51,7 @@ const GmailDateRangeModal = ({ onCancel, onSearch, provider = 'gmail' }) => {
           <label htmlFor="gmail-to" style={label}>to</label>
           <input id="gmail-to" type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} style={field} />
         </div>
-        {error && <div role="alert" style={{ color: '#e76a6a', fontSize: '13px', marginBottom: '12px' }}>{error}</div>}
+        {error && <div role="alert" style={{ color: 'var(--danger-text)', fontSize: '13px', marginBottom: '12px' }}>{error}</div>}
 
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
           <button type="button" onClick={onCancel} style={{ padding: '10px 20px', border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}>Cancel</button>

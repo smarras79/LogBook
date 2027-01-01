@@ -137,7 +137,7 @@ function StatsSection({
               Travel Statistics
             </h3>
             {!statsExpanded && (
-              <span style={{ fontSize: '13px', color: '#aab6c0', marginLeft: '10px' }}>
+              <span style={{ fontSize: '13px', color: 'var(--text-2)', marginLeft: '10px' }}>
                 {totalFlightLegs} flights • {totalMiles.toLocaleString()} mi • {uniqueCountries.length} countries
               </span>
             )}
@@ -154,7 +154,7 @@ function StatsSection({
               alignItems: 'center',
               gap: '6px',
               fontSize: '12px',
-              color: '#aab6c0'
+              color: 'var(--text-2)'
             }}
             title="Customize visible stats"
           >
@@ -172,7 +172,7 @@ function StatsSection({
             marginBottom: '16px',
             boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
           }}>
-            <div style={{ fontSize: '13px', fontWeight: '600', color: '#e8eef2', marginBottom: '12px' }}>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text)', marginBottom: '12px' }}>
               Choose which stats to display:
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
@@ -197,11 +197,11 @@ function StatsSection({
                   alignItems: 'center',
                   gap: '6px',
                   padding: '6px 12px',
-                  background: visibleStats[key] ? 'hsla(190, 75%, 55%, 0.10)' : '#10141a',
+                  background: visibleStats[key] ? 'hsla(190, 75%, 55%, 0.10)' : 'var(--surface)',
                   borderRadius: '20px',
                   cursor: 'pointer',
                   fontSize: '12px',
-                  color: visibleStats[key] ? '#7c74dc' : '#aab6c0',
+                  color: visibleStats[key] ? 'var(--indigo-text)' : 'var(--text-2)',
                   transition: 'all 0.2s ease'
                 }}>
                   <input
@@ -326,7 +326,7 @@ function StatsSection({
                 Detailed Breakdown
               </h3>
               {!chartsExpanded && (
-                <span style={{ fontSize: '13px', color: '#aab6c0', marginLeft: '10px' }}>
+                <span style={{ fontSize: '13px', color: 'var(--text-2)', marginLeft: '10px' }}>
                   {topAirlines.length} airlines • {topAircraft.length} aircraft • {sortedAlliances.length} alliances
                 </span>
               )}
@@ -345,8 +345,8 @@ function StatsSection({
                       <button
                         onClick={() => setShowAllAirlines(!showAllAirlines)}
                         style={{
-                          background: showAllAirlines ? '#35cbe9' : '#10141a',
-                          color: showAllAirlines ? '#fff' : '#5bdcf5',
+                          background: showAllAirlines ? '#35cbe9' : 'var(--surface)',
+                          color: showAllAirlines ? '#fff' : 'var(--cyan-text)',
                           border: '1px solid hsla(190, 75%, 55%, 0.35)',
                           padding: '4px 10px',
                           borderRadius: '6px',
@@ -362,7 +362,7 @@ function StatsSection({
                   {(showAllAirlines ? allAirlines : topAirlines).map(([name, count]) => (
                     <div key={name} style={{ marginBottom: '9px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}><span>{name}</span><span>{count} flight{count > 1 ? 's' : ''}</span></div>
-                      <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                      <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
                         <div style={{ height: '100%', background: '#35cbe9', borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
                       </div>
                     </div>
@@ -379,8 +379,8 @@ function StatsSection({
                       <button
                         onClick={() => setShowAllAircraft(!showAllAircraft)}
                         style={{
-                          background: showAllAircraft ? '#e77628' : '#10141a',
-                          color: showAllAircraft ? '#fff' : '#f69a5a',
+                          background: showAllAircraft ? '#e77628' : 'var(--surface)',
+                          color: showAllAircraft ? '#fff' : 'var(--warn-text)',
                           border: '1px solid #e87c30',
                           padding: '4px 10px',
                           borderRadius: '6px',
@@ -400,7 +400,7 @@ function StatsSection({
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
                         <span>{shortName(root)}</span><span>{total} flight{total !== 1 ? 's' : ''}</span>
                       </div>
-                      <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                      <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
                         <div style={{ height: '100%', background: '#e77628', borderRadius: '4px', width: `${Math.min(100, (total/flights.length)*100 || 0)}%` }} />
                       </div>
                     </div>
@@ -410,11 +410,11 @@ function StatsSection({
                   {showAllAircraft && aircraftByMfr.map(({ manufacturer, total: mfrTotal, families }) => (
                     <div key={manufacturer} style={{ marginBottom: '20px' }}>
                       {/* Manufacturer header */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '700', color: '#e8eef2', marginBottom: '5px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '700', color: 'var(--text)', marginBottom: '5px' }}>
                         <span>{manufacturer}</span>
                         <span style={{ fontWeight: '600' }}>{mfrTotal} flight{mfrTotal !== 1 ? 's' : ''}</span>
                       </div>
-                      <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px', marginBottom: '12px' }}>
+                      <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px', marginBottom: '12px' }}>
                         <div style={{ height: '100%', background: '#dd5c19', borderRadius: '4px', width: `${Math.min(100, (mfrTotal/flights.length)*100 || 0)}%` }} />
                       </div>
 
@@ -428,7 +428,7 @@ function StatsSection({
                               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
                                 <span>{shortName(name)}</span><span>{count} flight{count !== 1 ? 's' : ''}</span>
                               </div>
-                              <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                              <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
                                 <div style={{ height: '100%', background: '#e77628', borderRadius: '3px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
                               </div>
                             </div>
@@ -440,18 +440,18 @@ function StatsSection({
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
                               <span>{shortName(root)}</span><span>{fTotal} flight{fTotal !== 1 ? 's' : ''}</span>
                             </div>
-                            <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px', marginBottom: '8px' }}>
+                            <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px', marginBottom: '8px' }}>
                               <div style={{ height: '100%', background: '#e77628', borderRadius: '3px', width: `${Math.min(100, (fTotal/flights.length)*100 || 0)}%` }} />
                             </div>
                             {/* Variants */}
                             {variants.map(([vName, vCount]) => (
                               <div key={vName} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', paddingLeft: '12px' }}>
-                                <span style={{ color: '#7d8a95', fontSize: '11px', flexShrink: 0 }}>└</span>
+                                <span style={{ color: 'var(--text-3)', fontSize: '11px', flexShrink: 0 }}>└</span>
                                 <div style={{ flex: 1 }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#e8eef2', marginBottom: '3px' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text)', marginBottom: '3px' }}>
                                     <span>{shortName(vName)}</span><span>{vCount} flight{vCount !== 1 ? 's' : ''}</span>
                                   </div>
-                                  <div style={{ height: '3px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                                  <div style={{ height: '3px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
                                     <div style={{ height: '100%', background: 'hsla(30, 75%, 55%, 0.20)', borderRadius: '2px', width: `${Math.min(100, (vCount/flights.length)*100 || 0)}%` }} />
                                   </div>
                                 </div>
@@ -470,10 +470,10 @@ function StatsSection({
                 <div>
                   <h3 style={{ marginTop: 0 }}><Trophy size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Class of Service</h3>
                   {sortedClasses.map(([name, count]) => {
-                    const barColor = name === 'Economy' ? '#f7b76e' :
-                                     name === 'Premium Economy' ? '#78edc2' :
-                                     name === 'Business' ? '#60d8f0' :
-                                     '#f7cb6e'; /* First - gold */
+                    const barColor = name === 'Economy' ? 'var(--warn-text)' :
+                                     name === 'Premium Economy' ? 'var(--accent-text)' :
+                                     name === 'Business' ? 'var(--cyan-text)' :
+                                     'var(--warn-text)'; /* First - gold */
                     const displayName = name === 'Economy' ? '🐔 Chicken class' :
                                         name === 'Premium Economy' ? '💺 Premium Economy' :
                                         name === 'Business' ? '💼 Business' :
@@ -484,7 +484,7 @@ function StatsSection({
                           <span>{displayName}</span>
                           <span>{count} flight{count > 1 ? 's' : ''}</span>
                         </div>
-                        <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                        <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
                           <div style={{ height: '100%', background: barColor, borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
                         </div>
                       </div>
@@ -532,7 +532,7 @@ function StatsSection({
                             {hasDropdown && (
                               <span style={{
                                 fontSize: '10px',
-                                color: '#7d8a95',
+                                color: 'var(--text-3)',
                                 transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                                 transition: 'transform 0.2s ease'
                               }}>▼</span>
@@ -540,7 +540,7 @@ function StatsSection({
                     </span>
                     <span>{count} flights ({Math.round((count/totalFlightsWithAirlines)*100)}%)</span>
                   </div>
-                  <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                  <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
                     <div style={{
                       height: '100%',
                       background: style.color,
@@ -560,7 +560,7 @@ function StatsSection({
                         background: 'var(--surface)',
                         borderRadius: '12px',
                         boxShadow: '0 10px 40px rgba(0,0,0,0.15)',
-                        border: `1px solid ${style.color}20`,
+                        border: `1px solid color-mix(in srgb, ${style.color} 22%, transparent)`,
                         zIndex: 1000,
                         minWidth: '260px',
                         maxHeight: '350px',
@@ -587,7 +587,7 @@ function StatsSection({
                           <span>{style.icon}</span>
                           {alliance}
                         </div>
-                        <div style={{ fontSize: '12px', color: '#aab6c0', marginTop: '4px' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '4px' }}>
                           {members.length} member airlines worldwide
                         </div>
                       </div>
@@ -611,7 +611,7 @@ function StatsSection({
                               style={{
                                 padding: '10px 18px',
                                 fontSize: '13px',
-                                color: hasFlown ? style.color : '#e8eef2',
+                                color: hasFlown ? style.color : 'var(--text)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '10px',
@@ -620,7 +620,7 @@ function StatsSection({
                                 borderLeft: hasFlown ? `3px solid ${style.color}` : '3px solid transparent'
                               }}
                             >
-                              <span style={{ color: hasFlown ? style.color : '#7d8a95' }}>✈</span>
+                              <span style={{ color: hasFlown ? style.color : 'var(--text-3)' }}>✈</span>
                               {member}
                               {hasFlown && (
                                 <span style={{
@@ -667,8 +667,8 @@ function StatsSection({
                     <button
                       onClick={() => setShowAllLandmarks(!showAllLandmarks)}
                       style={{
-                        background: showAllLandmarks ? '#165a5a' : '#10141a',
-                        color: showAllLandmarks ? '#fff' : '#6ef7f7',
+                        background: showAllLandmarks ? '#165a5a' : 'var(--surface)',
+                        color: showAllLandmarks ? '#fff' : 'var(--cyan-text)',
                         border: '1px solid #30e8e8',
                         padding: '4px 10px',
                         borderRadius: '6px',
@@ -681,10 +681,10 @@ function StatsSection({
                     </button>
                   )}
                 </div>
-                {topFeatures.length === 0 ? <p style={{color:'#aab6c0', fontSize:'13px'}}>No landmarks detected yet.</p> : (showAllLandmarks ? allFeatures : topFeatures).map(([name, count]) => (
+                {topFeatures.length === 0 ? <p style={{color:'var(--text-2)', fontSize:'13px'}}>No landmarks detected yet.</p> : (showAllLandmarks ? allFeatures : topFeatures).map(([name, count]) => (
                   <div key={name} style={{ marginBottom: '9px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}><span>{name}</span><span>{count} times</span></div>
-                    <div style={{ height: '4px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '99px' }}>
+                    <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
                       <div style={{ height: '100%', background: '#165a5a', borderRadius: '4px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
                     </div>
                   </div>
@@ -694,34 +694,34 @@ function StatsSection({
               {/* Carbon Footprint Breakdown */}
               {totalCarbonKg > 0 && (
                 <div className="breakdown-wide breakdown-carbon">
-                  <h3 style={{ marginTop: 0, color: '#e87d7d' }}><CloudRain size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Your Carbon Footprint</h3>
+                  <h3 style={{ marginTop: 0, color: 'var(--danger-text)' }}><CloudRain size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Your Carbon Footprint</h3>
 
                   {/* Personal vs Total Flight comparison */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
                     <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', textAlign: 'center' }}>
-                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#e76a6a' }}>{totalCarbonTons}t</div>
-                      <div style={{ fontSize: '11px', color: '#aab6c0', marginTop: '4px' }}>Your emissions</div>
+                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--danger-text)' }}>{totalCarbonTons}t</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-2)', marginTop: '4px' }}>Your emissions</div>
                     </div>
                     <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', textAlign: 'center' }}>
-                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#7d8a95' }}>{totalFlightCarbonTons}t</div>
-                      <div style={{ fontSize: '11px', color: '#aab6c0', marginTop: '4px' }}>Total flights' emissions</div>
+                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--text-3)' }}>{totalFlightCarbonTons}t</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-2)', marginTop: '4px' }}>Total flights' emissions</div>
                     </div>
                   </div>
 
             {/* Driving comparison */}
             <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', marginBottom: '12px' }}>
-              <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '8px' }}>🚗 If you drove {totalMiles.toLocaleString()} miles instead:</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>🚗 If you drove {totalMiles.toLocaleString()} miles instead:</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#6ef7c5' }}>{(totalMiles * 0.21 / 1000).toFixed(2)}t</span>
-                  <span style={{ fontSize: '12px', color: '#aab6c0', marginLeft: '8px' }}>CO₂ by car</span>
+                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: 'var(--accent-text)' }}>{(totalMiles * 0.21 / 1000).toFixed(2)}t</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-2)', marginLeft: '8px' }}>CO₂ by car</span>
                 </div>
                 <div style={{
                   fontSize: '12px',
                   padding: '4px 8px',
                   borderRadius: '12px',
                   background: totalCarbonKg < (totalMiles * 0.21) ? 'hsla(158, 75%, 55%, 0.10)' : 'hsla(47, 75%, 55%, 0.10)',
-                  color: totalCarbonKg < (totalMiles * 0.21) ? '#81e4c0' : '#f0b675'
+                  color: totalCarbonKg < (totalMiles * 0.21) ? 'var(--accent-text)' : 'var(--warn-text)'
                 }}>
                   {totalCarbonKg < (totalMiles * 0.21)
                     ? `✈️ Flying saved ${((totalMiles * 0.21 - totalCarbonKg) / 1000).toFixed(2)}t`
@@ -733,30 +733,30 @@ function StatsSection({
 
             {/* Train comparison - ~0.041 kg CO2 per passenger-mile for average train */}
             <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', marginBottom: '16px' }}>
-              <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '8px' }}>🚂 If you took trains for {totalMiles.toLocaleString()} miles instead:</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>🚂 If you took trains for {totalMiles.toLocaleString()} miles instead:</div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#6eddf7' }}>{(totalMiles * 0.041 / 1000).toFixed(2)}t</span>
-                  <span style={{ fontSize: '12px', color: '#aab6c0', marginLeft: '8px' }}>CO₂ by train</span>
+                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: 'var(--cyan-text)' }}>{(totalMiles * 0.041 / 1000).toFixed(2)}t</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-2)', marginLeft: '8px' }}>CO₂ by train</span>
                 </div>
                 <div style={{
                   fontSize: '12px',
                   padding: '4px 8px',
                   borderRadius: '12px',
                   background: 'hsla(47, 75%, 55%, 0.10)',
-                  color: '#f0b675'
+                  color: 'var(--warn-text)'
                 }}>
                   🚂 Train would save {((totalCarbonKg - totalMiles * 0.041) / 1000).toFixed(2)}t ({Math.round((1 - (totalMiles * 0.041) / totalCarbonKg) * 100)}% less)
                 </div>
               </div>
             </div>
 
-            <div style={{ fontSize: '12px', color: '#aab6c0', marginBottom: '12px' }}>Your breakdown by class:</div>
+            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '12px' }}>Your breakdown by class:</div>
             {sortedCarbonByClass.map(([name, carbonKg]) => {
-              const barColor = name === 'Economy' ? '#f7b76e' :
-                               name === 'Premium Economy' ? '#78edc2' :
-                               name === 'Business' ? '#60d8f0' :
-                               '#f7cb6e';
+              const barColor = name === 'Economy' ? 'var(--warn-text)' :
+                               name === 'Premium Economy' ? 'var(--accent-text)' :
+                               name === 'Business' ? 'var(--cyan-text)' :
+                               'var(--warn-text)';
               const displayName = name === 'Economy' ? '🐔 Chicken' :
                                   name === 'Premium Economy' ? '💺 Prem Eco' :
                                   name === 'Business' ? '💼 Business' :
@@ -773,9 +773,9 @@ function StatsSection({
                 </div>
               );
             })}
-                  <div style={{ fontSize: '11px', color: '#7d8a95', marginTop: '16px', borderTop: '1px solid hsla(0, 75%, 55%, 0.35)', paddingTop: '12px' }}>
+                  <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '16px', borderTop: '1px solid hsla(0, 75%, 55%, 0.35)', paddingTop: '12px' }}>
                     💡 Your share: ~{((totalCarbonKg / totalFlightCarbonKg) * 100).toFixed(1)}% of total aircraft emissions. Premium classes have larger footprints due to increased seat space.<br/>
-                    <span style={{ color: '#7d8a95' }}>Rates: 0.14 kg CO₂/mi (flying), 0.21 kg CO₂/mi (driving), 0.041 kg CO₂/mi (train avg).</span>
+                    <span style={{ color: 'var(--text-3)' }}>Rates: 0.14 kg CO₂/mi (flying), 0.21 kg CO₂/mi (driving), 0.041 kg CO₂/mi (train avg).</span>
                   </div>
                 </div>
               )}

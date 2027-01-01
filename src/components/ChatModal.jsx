@@ -58,12 +58,12 @@ const ChatModal = ({
         background: 'var(--surface)'
       }}>
         {chatLoading ? (
-          <div style={{ textAlign: 'center', color: '#7d8a95', padding: '40px 0' }}>
+          <div style={{ textAlign: 'center', color: 'var(--text-3)', padding: '40px 0' }}>
             <Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} />
             <div style={{ marginTop: '8px', fontSize: '13px' }}>Connecting...</div>
           </div>
         ) : chatMessages.length === 0 ? (
-          <div style={{ textAlign: 'center', color: '#7d8a95', padding: '40px 16px', fontSize: '13px' }}>
+          <div style={{ textAlign: 'center', color: 'var(--text-3)', padding: '40px 16px', fontSize: '13px' }}>
             No messages yet. Say hi to {chatPartner.nickname}!
           </div>
         ) : (
@@ -75,15 +75,15 @@ const ChatModal = ({
                 maxWidth: '80%'
               }}>
                 {!isMe && (
-                  <div style={{ fontSize: '11px', color: '#7d8a95', marginBottom: '2px', marginLeft: '4px' }}>
+                  <div style={{ fontSize: '11px', color: 'var(--text-3)', marginBottom: '2px', marginLeft: '4px' }}>
                     {msg.nickname || chatPartner.nickname}
                   </div>
                 )}
                 <div style={{
                   padding: '8px 12px',
                   borderRadius: isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
-                  background: isMe ? '#35cbe9' : '#10141a',
-                  color: isMe ? '#fff' : '#e8eef2',
+                  background: isMe ? '#35cbe9' : 'var(--surface)',
+                  color: isMe ? '#fff' : 'var(--text)',
                   fontSize: '13px',
                   lineHeight: '1.4',
                   border: isMe ? 'none' : '1px solid var(--border)',
@@ -93,7 +93,7 @@ const ChatModal = ({
                 </div>
                 <div style={{
                   fontSize: '10px',
-                  color: '#7d8a95',
+                  color: 'var(--text-3)',
                   marginTop: '2px',
                   textAlign: isMe ? 'right' : 'left',
                   marginLeft: '4px',
@@ -114,7 +114,7 @@ const ChatModal = ({
         <div style={{
           padding: '6px 12px',
           background: 'hsla(0, 80%, 60%, 0.12)',
-          color: '#e76a6a',
+          color: 'var(--danger-text)',
           fontSize: '12px',
           textAlign: 'center',
           borderTop: '1px solid hsla(0, 75%, 55%, 0.35)'
@@ -152,7 +152,7 @@ const ChatModal = ({
           onClick={sendChatMessage}
           disabled={!chatInput.trim()}
           style={{
-            background: chatInput.trim() ? '#35cbe9' : '#1e242c',
+            background: chatInput.trim() ? '#35cbe9' : 'var(--surface-3)',
             color: '#fff',
             border: 'none',
             borderRadius: '50%',

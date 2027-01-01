@@ -1,9 +1,12 @@
 import React from 'react';
 import './styles/theme.css';
+import { applyTheme, getTheme } from './utils/theme';
 import './i18n';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { AppDialogHost } from './components/AppDialog';
+
+applyTheme(getTheme());
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 

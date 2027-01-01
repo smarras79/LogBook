@@ -27,7 +27,7 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
           <h2 style={{margin: '0 0 8px 0', fontSize: '20px', fontWeight: '600'}}>
             {importProgress.phase === 'searching' ? `Searching ${importProgress.provider === 'outlook' ? 'Outlook' : 'Gmail'}...` : 'Analyzing Emails...'}
           </h2>
-          <p style={{margin: 0, color: '#aab6c0', fontSize: '14px'}}>
+          <p style={{margin: 0, color: 'var(--text-2)', fontSize: '14px'}}>
             {importProgress.currentQueryText}
           </p>
         </div>
@@ -63,13 +63,13 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
             padding: '12px',
             borderRadius: '10px'
           }}>
-            <div style={{fontSize: '24px', fontWeight: '700', color: '#5bdcf5'}}>
+            <div style={{fontSize: '24px', fontWeight: '700', color: 'var(--cyan-text)'}}>
               {importProgress.phase === 'searching'
                 ? `${importProgress.currentQuery}/${importProgress.totalQueries}`
                 : `${importProgress.currentEmail}/${importProgress.totalEmails}`
               }
             </div>
-            <div style={{fontSize: '11px', color: '#aab6c0', marginTop: '4px'}}>
+            <div style={{fontSize: '11px', color: 'var(--text-2)', marginTop: '4px'}}>
               {importProgress.phase === 'searching' ? 'Searches' : 'Emails checked'}
             </div>
           </div>
@@ -78,10 +78,10 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
             padding: '12px',
             borderRadius: '10px'
           }}>
-            <div style={{fontSize: '24px', fontWeight: '700', color: '#78edc2'}}>
+            <div style={{fontSize: '24px', fontWeight: '700', color: 'var(--accent-text)'}}>
               {importProgress.foundFlights}
             </div>
-            <div style={{fontSize: '11px', color: '#aab6c0', marginTop: '4px'}}>
+            <div style={{fontSize: '11px', color: 'var(--text-2)', marginTop: '4px'}}>
               Flights Found
             </div>
           </div>
@@ -90,7 +90,7 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
         {/* Percentage */}
         <div style={{
           fontSize: '13px',
-          color: '#7d8a95'
+          color: 'var(--text-3)'
         }}>
           {importProgress.phase === 'searching'
             ? `${Math.round((importProgress.currentQuery / (importProgress.totalQueries || 1)) * 100)}% complete`
@@ -104,7 +104,7 @@ const GmailImportProgressModal = ({ importProgress, onCancel }) => {
           <button
             type="button"
             onClick={onCancel}
-            style={{ marginTop: '18px', padding: '8px 18px', border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: '#e8eef2' }}
+            style={{ marginTop: '18px', padding: '8px 18px', border: '1px solid var(--border)', background: 'var(--surface)', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '13px', color: 'var(--text)' }}
           >
             Cancel
           </button>

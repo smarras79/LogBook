@@ -21,7 +21,7 @@ export default function LanguageMenu() {
       <details style={{ position: 'relative' }}>
         <summary style={{
           listStyle: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
-          border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px', color: '#e8eef2'
+          border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px', color: 'var(--text)'
         }}>
           <Languages size={18} /> {current}
         </summary>

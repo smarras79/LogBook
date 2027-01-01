@@ -37,10 +37,10 @@ const ImportSuggestionsModal = ({
   const emptyState = () => {
     if (found === 0) {
       return (
-        <div style={{textAlign:'center', padding:'30px', color:'#aab6c0'}}>
-          <AlertCircle size={40} style={{marginBottom:'15px', color:'#7d8a95'}}/>
+        <div style={{textAlign:'center', padding:'30px', color:'var(--text-2)'}}>
+          <AlertCircle size={40} style={{marginBottom:'15px', color:'var(--text-3)'}}/>
           <p style={{fontWeight:'500', marginBottom:'10px'}}>No flights found</p>
-          <p style={{fontSize:'13px', color:'#7d8a95', lineHeight:'1.5'}}>
+          <p style={{fontSize:'13px', color:'var(--text-3)', lineHeight:'1.5'}}>
             {importSummary && importSummary.source === 'paste'
               ? <>No flight could be read from that email.</>
               : importSummary
@@ -52,13 +52,13 @@ const ImportSuggestionsModal = ({
       );
     }
     return (
-      <div style={{textAlign:'center', padding:'30px', color:'#aab6c0'}}>
-        <CheckCircle2 size={40} style={{marginBottom:'15px', color:'#78edc2'}}/>
+      <div style={{textAlign:'center', padding:'30px', color:'var(--text-2)'}}>
+        <CheckCircle2 size={40} style={{marginBottom:'15px', color:'var(--accent-text)'}}/>
         <p style={{fontWeight:'500', marginBottom:'10px'}}>
           {addedCount > 0 ? `All done — ${addedCount} flight${addedCount === 1 ? '' : 's'} added` : 'Nothing left to review'}
         </p>
         {loggedCount > 0 && !showLogged && (
-          <p style={{fontSize:'13px', color:'#7d8a95'}}>
+          <p style={{fontSize:'13px', color:'var(--text-3)'}}>
             {loggedCount} flight{loggedCount === 1 ? ' is' : 's are'} already in your logbook.
           </p>
         )}
@@ -77,7 +77,7 @@ const ImportSuggestionsModal = ({
                 type="button"
                 onClick={() => setSuggestedFlights([])}
                 disabled={!!busyId}
-                style={{ padding: '6px 12px', border: '1px solid hsla(0, 75%, 55%, 0.35)', background: 'var(--surface)', color: '#e76a6a', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: '500' }}
+                style={{ padding: '6px 12px', border: '1px solid hsla(0, 75%, 55%, 0.35)', background: 'var(--surface)', color: 'var(--danger-text)', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: '500' }}
               >
                 Clear All
               </button>
@@ -89,7 +89,7 @@ const ImportSuggestionsModal = ({
         </div>
 
         {loggedCount > 0 && (
-          <label style={{display:'flex', alignItems:'center', gap:'6px', fontSize:'12px', color:'#aab6c0', marginBottom:'10px', cursor:'pointer'}}>
+          <label style={{display:'flex', alignItems:'center', gap:'6px', fontSize:'12px', color:'var(--text-2)', marginBottom:'10px', cursor:'pointer'}}>
             <input type="checkbox" checked={showLogged} onChange={e => setShowLogged(e.target.checked)} />
             Show {loggedCount} flight{loggedCount === 1 ? '' : 's'} already in your logbook
           </label>
@@ -120,7 +120,7 @@ const ImportSuggestionsModal = ({
                         <>{f.origin} → {f.destination}</>
                       )}
                     </div>
-                    <div style={{fontSize:'13px', color:'#e8eef2', marginBottom:'6px'}}>
+                    <div style={{fontSize:'13px', color:'var(--text)', marginBottom:'6px'}}>
                       {f.isRoundTrip ? (
                         <>
                           <span>Outbound: {formatDate(f.date)}</span>
@@ -132,11 +132,11 @@ const ImportSuggestionsModal = ({
                       {f.flightNumber && <span style={{marginLeft:'10px', fontWeight:'500'}}>✈ {f.flightNumber}</span>}
                     </div>
                     <div style={{display:'flex', gap:'6px', flexWrap:'wrap', alignItems:'center'}}>
-                      {f.airline && <span style={chip('hsla(190, 75%, 55%, 0.12)', '#67e8f9')}>{f.airline}</span>}
+                      {f.airline && <span style={chip('hsla(190, 75%, 55%, 0.12)', 'var(--cyan-text)')}>{f.airline}</span>}
                       {f.aircraftType && f.aircraftType !== 'Unknown' && <span style={chip('var(--surface-2)', 'var(--text-2)')}>{f.aircraftType}</span>}
-                      {f.source === 'json-ld' && <span style={chip('hsla(158, 75%, 55%, 0.12)', '#6ee7b7')}>✓ Verified</span>}
+                      {f.source === 'json-ld' && <span style={chip('hsla(158, 75%, 55%, 0.12)', 'var(--accent-text)')}>✓ Verified</span>}
                       {dateUncertain && (
-                        <span style={chip('hsla(40, 75%, 55%, 0.14)', '#fcd34d')} title="The email did not state the travel date clearly. Check it after adding.">
+                        <span style={chip('hsla(40, 75%, 55%, 0.14)', 'var(--warn-text)')} title="The email did not state the travel date clearly. Check it after adding.">
                           Check date
                         </span>
                       )}
@@ -150,7 +150,7 @@ const ImportSuggestionsModal = ({
                       disabled={!!busyId}
                       title="Remove from list"
                       aria-label="Remove from list"
-                      style={{ background: 'var(--surface)', color: '#e76a6a', border: '1px solid hsla(0, 75%, 55%, 0.35)', padding: '8px 10px', borderRadius: '8px', cursor:'pointer', display:'flex', alignItems:'center' }}
+                      style={{ background: 'var(--surface)', color: 'var(--danger-text)', border: '1px solid hsla(0, 75%, 55%, 0.35)', padding: '8px 10px', borderRadius: '8px', cursor:'pointer', display:'flex', alignItems:'center' }}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -174,11 +174,11 @@ const ImportSuggestionsModal = ({
           </div>
         )}
 
-        <div style={{marginTop:'15px', paddingTop:'15px', borderTop:'1px solid var(--border)', fontSize:'11px', color:'#7d8a95', textAlign:'center', lineHeight: 1.6}}>
+        <div style={{marginTop:'15px', paddingTop:'15px', borderTop:'1px solid var(--border)', fontSize:'11px', color:'var(--text-3)', textAlign:'center', lineHeight: 1.6}}>
           {importSummary && importSummary.source === 'paste' && (
             <div>
               {importSummary.emailsOpened} email{importSummary.emailsOpened === 1 ? '' : 's'} read in your browser; nothing was uploaded.
-              {importSummary.failedEmails > 0 && <span style={{color:'#f7a96e'}}> {importSummary.failedEmails} could not be read.</span>}
+              {importSummary.failedEmails > 0 && <span style={{color:'var(--warn-text)'}}> {importSummary.failedEmails} could not be read.</span>}
             </div>
           )}
           {importSummary && importSummary.source !== 'paste' && (
@@ -186,10 +186,10 @@ const ImportSuggestionsModal = ({
               {importSummary.emailsOpened} flight email{importSummary.emailsOpened === 1 ? '' : 's'} read in your browser
               {importSummary.emailsSkipped > 0 && <>, {importSummary.emailsSkipped} unrelated email{importSummary.emailsSkipped === 1 ? '' : 's'} left unopened</>}.
               {(importSummary.failedEmails > 0 || importSummary.failedSearches > 0) && (
-                <span style={{color:'#f7a96e'}}> {importSummary.failedEmails + importSummary.failedSearches} request{importSummary.failedEmails + importSummary.failedSearches === 1 ? '' : 's'} failed — run the scan again to retry.</span>
+                <span style={{color:'var(--warn-text)'}}> {importSummary.failedEmails + importSummary.failedSearches} request{importSummary.failedEmails + importSummary.failedSearches === 1 ? '' : 's'} failed — run the scan again to retry.</span>
               )}
               {importSummary.truncated && (
-                <span style={{color:'#f7a96e'}}> There were more emails than one scan covers — try a shorter date range to catch the rest.</span>
+                <span style={{color:'var(--warn-text)'}}> There were more emails than one scan covers — try a shorter date range to catch the rest.</span>
               )}
             </div>
           )}

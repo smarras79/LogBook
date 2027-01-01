@@ -358,6 +358,19 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     check('the site links to the terms of service', termsLink === 1);
   }
 
+  // ── night / day switch ──
+  {
+    const toggle = page.locator('[data-theme-toggle]').first();
+    const bgOf = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const night = await bgOf();
+    await toggle.click();
+    const day = await bgOf();
+    const stored = await page.evaluate(() => localStorage.getItem('theme'));
+    check('the switch changes the site to the day style and remembers it', day !== night && stored === 'light', `${night} -> ${day}`);
+    await toggle.click();
+    check('the switch goes back to the night style', (await bgOf()) === night);
+  }
+
   // ── manual add with an ICAO code ──────────────────────────────────────────
   await page.locator('button', { hasText: 'Manual Add' }).click();
   await page.fill('input[placeholder^="From"]', 'LIPZ');
