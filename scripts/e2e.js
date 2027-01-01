@@ -401,6 +401,25 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     check('the frequent-flyer card is still there after a reload', /84,312/.test(await card.innerText().catch(() => '')));
   }
 
+  // ── credit-card rewards: a points balance only ──
+  {
+    await page.locator('[data-card-add]').hover();
+    await page.waitForTimeout(300);
+    check('hovering the card "Add programme" explains why banks are not connected', (await page.locator('[data-card-tip]').isVisible()) && /never your card number/.test(await page.locator('[data-card-tip]').innerText()));
+    await page.locator('[data-card-add]').click();
+    await page.selectOption('#card-program', 'chase');
+    await page.locator('#card-name').pressSequentially('Sapphire 4111111111111111 Preferred');
+    const typedName = await page.inputValue('#card-name');
+    await page.fill('#card-balance', '120000');
+    await page.locator('[data-card-dialog] button[type="submit"]').click();
+    const rewards = page.locator('[data-card-rewards-card="chase"]');
+    await rewards.waitFor({ timeout: 10000 }).catch(() => {});
+    const text = await rewards.innerText().catch(() => '');
+    check('a card rewards programme is saved with its balance, and digits cannot be typed into the card name', !/\d/.test(typedName) && /Ultimate Rewards/.test(text) && /120,000/.test(text) && !/4111/.test(text), typedName);
+    check('the card shows the airline programmes its points can move to', /MileagePlus/.test(text) && /Aeroplan/.test(text));
+    await page.screenshot({ path: path.join(shots, 'e2e-card-rewards.png') });
+  }
+
   // ── estimated miles earned per flight, with its show/hide control ──
   {
     const chips = page.locator('[data-earn-estimate]');

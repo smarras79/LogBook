@@ -91,6 +91,8 @@ service cloud.firestore {
         data.get('flightMatchingOptIn', false) is bool &&
         data.get('loyaltyPrograms', []) is list &&
         data.get('loyaltyPrograms', []).size() <= 10 &&
+        data.get('cardPrograms', []) is list &&
+        data.get('cardPrograms', []).size() <= 10 &&
         data.keys().size() <= 30;
     }
 

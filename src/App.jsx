@@ -53,6 +53,8 @@ import AuthModal from './components/AuthModal';
 import FlightListSection from './components/FlightListSection';
 import ThemeToggle from './components/ThemeToggle';
 import LoyaltySection from './components/LoyaltySection';
+import CardRewardsSection from './components/CardRewardsSection';
+import { cleanCardRecord, MAX_CARD_PROGRAMS } from './services/cardRewards';
 import { cleanProgramRecord, MAX_LOYALTY_PROGRAMS } from './services/loyaltyStatement';
 import FlightMatchingSection from './components/FlightMatchingSection';
 import AdminDashboard from './components/AdminDashboard';
@@ -182,6 +184,7 @@ const FlightTracker = () => {
   // Favorites state (UIDs of favorited fellow passengers)
   const [favoritePassengers, setFavoritePassengers] = useState([]);
   const [loyaltyPrograms, setLoyaltyPrograms] = useState([]); // frequent-flyer cards
+  const [cardPrograms, setCardPrograms] = useState([]); // credit-card reward programmes (points only)
 
   // Chat state
   const [chatOpen, setChatOpen] = useState(false);
@@ -302,6 +305,7 @@ const FlightTracker = () => {
             setNickname(data.nickname || '');
             setFavoritePassengers(data.favoritePassengers || []);
             setLoyaltyPrograms(Array.isArray(data.loyaltyPrograms) ? data.loyaltyPrograms.map(cleanProgramRecord).filter(Boolean) : []);
+            setCardPrograms(Array.isArray(data.cardPrograms) ? data.cardPrograms.map(cleanCardRecord).filter(Boolean) : []);
 
             // Auto-grant admin to primary admin if not already set
             const shouldBeAdmin = data.isAdmin === true || (firebaseUser.email === INITIAL_ADMIN_EMAIL && firebaseUser.emailVerified);
@@ -340,6 +344,7 @@ const FlightTracker = () => {
             setNickname('');
             setFavoritePassengers([]);
           setLoyaltyPrograms([]);
+          setCardPrograms([]);
           }
           // What we just loaded is what Firestore holds: nothing to save yet.
           lastSavedRef.current = loadedFlights;
@@ -355,6 +360,7 @@ const FlightTracker = () => {
           setNickname('');
           setFavoritePassengers([]);
           setLoyaltyPrograms([]);
+          setCardPrograms([]);
           setChatOpen(false);
           setChatPartner(null);
           setChatMessages([]);
@@ -720,6 +726,22 @@ const FlightTracker = () => {
     } catch (error) {
       console.error('Error saving frequent-flyer programmes:', error.code || error);
       showAlert('Your frequent-flyer details could not be saved. Please try again.', { tone: 'error', title: 'Not saved' });
+      return false;
+    }
+  };
+
+  // Card reward programmes: a points balance only, in the user's own record.
+  const saveCardPrograms = async (next) => {
+    if (!authUser) return false;
+    const cleaned = (next || []).map(cleanCardRecord).filter(Boolean).slice(0, MAX_CARD_PROGRAMS);
+    try {
+      await updateDoc(doc(db, 'users', authUser.uid), { cardPrograms: cleaned });
+      setCardPrograms(cleaned);
+      showToast('Card rewards saved');
+      return true;
+    } catch (error) {
+      console.error('Error saving card reward programmes:', error.code || error);
+      showAlert('Your card rewards could not be saved. Please try again.', { tone: 'error', title: 'Not saved' });
       return false;
     }
   };
@@ -2535,6 +2557,17 @@ const FlightTracker = () => {
           onChange={saveLoyaltyPrograms}
           confirmRemove={(program) => showConfirm(
             `Your ${program.name} balance, status and statement flights will be removed from LogBook. Your airline account is not affected.`,
+            { title: `Remove ${program.name}?`, danger: true, confirmLabel: 'Remove' })}
+        />
+      )}
+
+      {authUser && (
+        <CardRewardsSection
+          cards={cardPrograms}
+          loyaltyPrograms={loyaltyPrograms}
+          onChange={saveCardPrograms}
+          confirmRemove={(program) => showConfirm(
+            `Your ${program.name} balance will be removed from LogBook. Your card account is not affected.`,
             { title: `Remove ${program.name}?`, danger: true, confirmLabel: 'Remove' })}
         />
       )}
