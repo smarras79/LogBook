@@ -224,8 +224,8 @@ button:disabled { opacity: 0.55; }
 }
 @media (max-width: 620px) {
   .section-head { flex-wrap: wrap; }
-  .opt-grid .strip > div:first-child { flex: 1 1 100%; flex-wrap: wrap; row-gap: 2px; }
-  .opt-grid .strip span { white-space: normal; overflow: visible; }
+  .opt-grid .strip > div:first-child { flex: 1 1 100% !important; flex-wrap: wrap; row-gap: 2px; }
+  .opt-grid .strip span { white-space: normal !important; overflow: visible !important; }
   .strip { padding: 10px 12px; }
   .app-header-spacer { display: none; }
 }
