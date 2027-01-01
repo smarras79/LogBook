@@ -212,6 +212,19 @@ await sendMail({ site: 'https://evil.example/LogBook/' });
 const body2 = decodeQP((mails[1] || { raw: '' }).raw);
 ok('email: a foreign site address is ignored', body2.includes('href="https://smarras79.github.io/LogBook/?confirm=') && !body2.includes('evil.example'), body2.slice(0, 200));
 ok('email: the limit record cannot be read from a browser', await getDoc(doc(db, 'mailLimits', auth.currentUser.uid)).then(() => false, () => true));
+
+// ── the owner is told when somebody registers ───────────────────────────────
+const waitFor = async (test, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (test()) return true; await new Promise(r => setTimeout(r, 250)); } return test(); };
+const isNotice = (m) => /<simone\.marras@gmail\.com>/.test(m.to) && /Subject: New LogBook user: fresh\+user@example\.com/.test(m.raw);
+const fresh = (await createUserWithEmailAndPassword(auth, 'fresh+user@example.com', PW)).user;
+await setDoc(doc(db, 'users', fresh.uid), { flights: [], email: 'fresh+user@example.com', nickname: '', contestOptIn: false, flightMatchingOptIn: false, isAdmin: false, blocked: false });
+ok('notice: the owner gets an email when a user registers', await waitFor(() => mails.some(isNotice)), mails.map(m => m.to).join());
+const notice = decodeQP((mails.find(isNotice) || { raw: '' }).raw);
+ok('notice: it names the sign-in address and method, and nothing else about the user', /Email: fresh\+user@example\.com/.test(notice) && /Signed up with: email and password/.test(notice) && !/flights|nickname|contest/i.test(notice), notice.slice(0, 300));
+await updateDoc(doc(db, 'users', fresh.uid), { flights: [] }).catch(() => {});
+await new Promise(r => setTimeout(r, 2500));
+ok('notice: exactly one, and later changes to the record send nothing', mails.filter(isNotice).length === 1);
+ok('notice: the marker cannot be read from a browser', await getDoc(doc(db, 'mailLimits', `newUser_${fresh.uid}`)).then(() => false, () => true));
 smtp.close();
 
 await signOut(auth);

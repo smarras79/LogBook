@@ -54,6 +54,7 @@ import FlightListSection from './components/FlightListSection';
 import ThemeToggle from './components/ThemeToggle';
 import { cleanCardRecord, MAX_CARD_PROGRAMS } from './services/cardRewards';
 import { cleanProgramRecord, MAX_LOYALTY_PROGRAMS } from './services/loyaltyStatement';
+import { throttleProgress } from './utils/throttleProgress';
 import FlightMatchingSection from './components/FlightMatchingSection';
 import AdminDashboard from './components/AdminDashboard';
 
@@ -1373,7 +1374,7 @@ const FlightTracker = () => {
         to: dateRange.to,
         existingFlights: flightsRef.current,
         signal: controller.signal,
-        onProgress: (update) => setImportProgress(p => ({ ...p, ...update, show: true })),
+        onProgress: throttleProgress((update) => setImportProgress(p => ({ ...p, ...update, show: true }))),
       });
       setSuggestedFlights(suggestions);
       setImportSummary({ ...stats, found: suggestions.length });
@@ -1478,7 +1479,7 @@ const FlightTracker = () => {
         to: dateRange.to,
         existingFlights: flightsRef.current,
         signal: controller.signal,
-        onProgress: (update) => setImportProgress(p => ({ ...p, ...update, show: true })),
+        onProgress: throttleProgress((update) => setImportProgress(p => ({ ...p, ...update, show: true }))),
       });
       setSuggestedFlights(suggestions);
       setImportSummary({ ...stats, found: suggestions.length });

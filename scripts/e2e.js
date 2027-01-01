@@ -321,13 +321,17 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   check('the Google token is revoked after the scan', (await page.evaluate(() => window.__revoked)) === 'fake-token');
   check('no card or booking data is shown', !/4242|512\.30|2DZWLX|ABC123/.test(body));
 
-  // add every suggestion
-  for (let i = 0; i < 4; i++) {
-    const add = page.getByRole('button', { name: 'Add', exact: true }).first();
-    if (!(await add.count())) break;
-    await add.click();
-    await page.waitForTimeout(2500);
-  }
+  // add the first suggestion by itself, then the rest with "Add all"
+  const firstAdd = page.getByRole('button', { name: 'Add', exact: true }).first();
+  if (await firstAdd.count()) { await firstAdd.click(); await page.waitForTimeout(2500); }
+  const addAll = page.locator('[data-add-all]');
+  const addAllLabel = (await addAll.count()) ? await addAll.innerText() : '';
+  const leftBefore = await page.getByRole('button', { name: 'Add', exact: true }).count();
+  if (await addAll.count()) await addAll.click();
+  await page.locator('[data-add-all-status]', { hasText: 'added to your logbook' }).waitFor({ timeout: 30000 }).catch(() => {});
+  const addAllStatus = await page.locator('[data-add-all-status]').innerText().catch(() => '');
+  check('"Add all" adds every remaining found flight in one click', leftBefore > 0 && addAllLabel === `Add all (${leftBefore})` && new RegExp(`^${leftBefore} of ${leftBefore} added`).test(addAllStatus)
+    && (await page.getByRole('button', { name: 'Add', exact: true }).count()) === 0, `${addAllLabel} / ${addAllStatus}`);
   check('each imported flight is confirmed', (await page.locator('[data-app-toast]').count()) >= 1, (await page.locator('[data-app-toast]').allInnerTexts()).join(' | ').replace(/\n/g, ' '));
   await step('added'); await shot('4-added');
   check('no airport warning while adding the found flights', (await page.locator('[data-app-dialog]').count()) === 0 && dialogs.length === 0, dialogs.join(' | '));

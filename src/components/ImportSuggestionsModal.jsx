@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, AlertCircle, Trash2, Check, Loader2, CheckCircle2 } from 'lucide-react';
 import { modalOverlay, modalContent } from '../styles/constants';
 import { formatDate } from '../utils/formatters';
@@ -30,6 +30,31 @@ const ImportSuggestionsModal = ({
       const ok = await handleSaveOrImport(f, true);
       if (ok) setAddedCount(n => n + (f.isRoundTrip ? 2 : 1));
     } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Adds every flight that is not yet in the logbook, one after the other.
+  const [bulk, setBulk] = useState(null); // { done, total, failed } while running, then the result
+  const stopBulk = useRef(false);
+  const toAdd = suggestedFlights.filter(f => !f.alreadyLogged);
+  const addAll = async () => {
+    if (busyId || toAdd.length === 0) return;
+    const list = [...toAdd];
+    stopBulk.current = false;
+    setBusyId('__all');
+    let failed = 0;
+    try {
+      for (let i = 0; i < list.length && !stopBulk.current; i++) {
+        setBulk({ done: i, total: list.length, failed, running: true });
+        let ok = false;
+        try { ok = await handleSaveOrImport(list[i], true); } catch { ok = false; }
+        if (ok) setAddedCount(n => n + (list[i].isRoundTrip ? 2 : 1));
+        else failed += 1;
+        setBulk({ done: i + 1, total: list.length, failed, running: true });
+      }
+    } finally {
+      setBulk(prev => (prev ? { ...prev, failed, running: false, stopped: stopBulk.current } : null));
       setBusyId(null);
     }
   };
@@ -72,6 +97,17 @@ const ImportSuggestionsModal = ({
         <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'12px'}}>
           <h2 id="import-title" style={{margin: 0}}>Flights Found ({visible.length})</h2>
           <div style={{display: 'flex', gap: '10px', alignItems: 'center'}}>
+            {bulk && bulk.running && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { stopBulk.current = true; }} data-add-all-stop>
+                Stop
+              </button>
+            )}
+            {toAdd.length > 0 && !(bulk && bulk.running) && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={addAll} disabled={!!busyId} data-add-all
+                title="Add every flight in this list to your logbook without checking them one by one">
+                Add all ({toAdd.length})
+              </button>
+            )}
             {suggestedFlights.length > 0 && (
               <button
                 type="button"
@@ -87,6 +123,15 @@ const ImportSuggestionsModal = ({
             </button>
           </div>
         </div>
+        {bulk && (
+          <div role="status" data-add-all-status style={{ margin: '0 0 10px', padding: '8px 12px', borderRadius: '8px', fontSize: '13px', background: 'var(--tint-accent)', border: '1px solid var(--tint-accent-border)', color: 'var(--accent-text)' }}>
+            {bulk.running
+              ? `Adding flight ${Math.min(bulk.done + 1, bulk.total)} of ${bulk.total}…`
+              : `${bulk.done - bulk.failed} of ${bulk.total} added to your logbook.`
+                + (bulk.failed ? ` ${bulk.failed} could not be added and ${bulk.failed === 1 ? 'is' : 'are'} still in the list.` : '')
+                + (bulk.stopped ? ' Stopped before the end.' : '')}
+          </div>
+        )}
 
         {loggedCount > 0 && (
           <label style={{display:'flex', alignItems:'center', gap:'6px', fontSize:'12px', color:'var(--text-2)', marginBottom:'10px', cursor:'pointer'}}>

@@ -6,6 +6,7 @@
 // public site — so that one operation lives here, behind an admin check.
 
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { defineSecret } = require('firebase-functions/params');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
@@ -294,3 +295,75 @@ exports.confirmEmail = onCall({ region: 'us-central1', maxInstances: 3, enforceA
   await ref.delete();
   return { confirmed: true };
 });
+
+// ── Tell the owner when somebody registers ──────────────────────────────────
+// Runs in the background when a user's record is first created (that is what
+// registering does, with a password or with Google). It sends one short email
+// to the owner through the same mail account as the confirmation email: the
+// new user's address, how they signed in and when. Nothing about their
+// flights or mailbox is included. The address is read from the sign-in
+// account, not from the record the browser wrote, and a marker that browsers
+// cannot reach makes sure a repeated delivery of the event sends nothing twice.
+exports.notifyOwnerOfNewUser = onDocumentCreated(
+  { document: 'users/{uid}', region: 'us-central1', maxInstances: 2, secrets: [SMTP_USER, SMTP_PASS] },
+  async (event) => {
+    const uid = event.params.uid;
+    let user;
+    try { user = await getAuth().getUser(uid); } catch { return; }   // a record without a sign-in account: nothing to report
+    if (!user.email || user.email === PRIMARY_ADMIN_EMAIL) return;
+
+    const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+    const port = Number(process.env.SMTP_PORT) || 465;
+    let smtpUser = String(SMTP_USER.value() || '').trim();
+    let smtpPass = String(SMTP_PASS.value() || '').trim();
+    if (host === 'smtp.gmail.com') {
+      smtpPass = smtpPass.replace(/\s+/g, '');
+      if (smtpUser && smtpUser.toLowerCase() !== 'none' && !smtpUser.includes('@')) smtpUser += '@gmail.com';
+    }
+    const unset = (value) => !value || value.trim().toLowerCase() === 'none';
+    if (unset(smtpUser) || unset(smtpPass)) { console.warn('new-user notice not sent: email sending is not set up'); return; }
+
+    // One notice per account, even if the event is delivered again.
+    const marker = getFirestore().doc(`mailLimits/newUser_${uid}`);
+    try { await marker.create({ notifiedAt: Date.now() }); } catch { return; }
+
+    const local = host === '127.0.0.1' || host === 'localhost';
+    const transport = nodemailer.createTransport({
+      host, port,
+      secure: port === 465,
+      requireTLS: port !== 465 && !local,
+      auth: { user: smtpUser, pass: smtpPass },
+      connectionTimeout: 10000, socketTimeout: 15000,
+    });
+    const from = (process.env.SMTP_FROM || smtpUser).trim();
+    // Only characters an address can have, so nothing typed at sign-up can add mail headers.
+    const address = user.email.replace(/[^\w.+@-]/g, '').slice(0, 254);
+    const method = (user.providerData || []).some((p) => p.providerId === 'google.com') ? 'Google' : 'email and password';
+    const when = new Date(user.metadata.creationTime || Date.now()).toUTCString();
+    const lines = [
+      'A new user registered on LogBook.',
+      '',
+      `Email: ${address}`,
+      `Signed up with: ${method}`,
+      `When: ${when}`,
+      '',
+      'Open the admin dashboard to see all users: https://smarras79.github.io/LogBook/',
+    ];
+    try {
+      await transport.sendMail({
+        from: { name: 'LogBook', address: from },
+        to: PRIMARY_ADMIN_EMAIL,
+        subject: `New LogBook user: ${address}`,
+        text: lines.join('\n'),
+        html: `<p>A new user registered on LogBook.</p><table cellpadding="4" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;">`
+          + `<tr><td><b>Email</b></td><td>${escapeHtml(address)}</td></tr>`
+          + `<tr><td><b>Signed up with</b></td><td>${escapeHtml(method)}</td></tr>`
+          + `<tr><td><b>When</b></td><td>${escapeHtml(when)}</td></tr></table>`
+          + '<p><a href="https://smarras79.github.io/LogBook/">Open LogBook</a> and the admin dashboard to see all users.</p>',
+      });
+    } catch (error) {
+      // Not retried: a notice that fails must never hold up or repeat anything for the new user.
+      console.error('new-user notice not sent:', error.code || error.message);
+    }
+  },
+);
