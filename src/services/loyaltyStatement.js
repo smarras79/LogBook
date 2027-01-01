@@ -181,6 +181,80 @@ export const LOYALTY_PROGRAMS = {
     tiers: ['Member', 'Mosaic 1', 'Mosaic 2', 'Mosaic 3', 'Mosaic 4'],
     allianceTiers: {},
   },
+
+  // Hotel programmes (kind: 'hotel'): points, no alliance, and no flights to estimate.
+  marriott: {
+    id: 'marriott', kind: 'hotel', airline: 'Marriott', name: 'Marriott Bonvoy', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /marriott|bonvoy/gi,
+    accountUrl: 'https://www.marriott.com/loyalty.mi',
+    tiers: ['Member', 'Silver Elite', 'Gold Elite', 'Platinum Elite', 'Titanium Elite', 'Ambassador Elite'],
+    allianceTiers: {},
+  },
+  hilton: {
+    id: 'hilton', kind: 'hotel', airline: 'Hilton', name: 'Hilton Honors', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /hilton\s+honors|hilton/gi,
+    accountUrl: 'https://www.hilton.com/en/hilton-honors/',
+    tiers: ['Member', 'Silver', 'Gold', 'Diamond', 'Diamond Reserve'],
+    allianceTiers: {},
+  },
+  hyatt: {
+    id: 'hyatt', kind: 'hotel', airline: 'Hyatt', name: 'World of Hyatt', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /world\s+of\s+hyatt|hyatt/gi,
+    accountUrl: 'https://world.hyatt.com',
+    tiers: ['Member', 'Discoverist', 'Explorist', 'Globalist'],
+    allianceTiers: {},
+  },
+  ihg: {
+    id: 'ihg', kind: 'hotel', airline: 'IHG Hotels', name: 'IHG One Rewards', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /ihg|one\s+rewards/gi,
+    accountUrl: 'https://www.ihg.com/onerewards',
+    tiers: ['Club', 'Silver Elite', 'Gold Elite', 'Platinum Elite', 'Diamond Elite'],
+    allianceTiers: {},
+  },
+  wyndham: {
+    id: 'wyndham', kind: 'hotel', airline: 'Wyndham', name: 'Wyndham Rewards', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /wyndham/gi,
+    accountUrl: 'https://www.wyndhamhotels.com/wyndham-rewards',
+    tiers: ['Blue', 'Gold', 'Platinum', 'Diamond'],
+    allianceTiers: {},
+  },
+  choice: {
+    id: 'choice', kind: 'hotel', airline: 'Choice Hotels', name: 'Choice Privileges', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /choice\s+privileges|choice\s+hotels/gi,
+    accountUrl: 'https://www.choicehotels.com/choice-privileges',
+    tiers: ['Member', 'Gold', 'Platinum', 'Diamond'],
+    allianceTiers: {},
+  },
+  accor: {
+    id: 'accor', kind: 'hotel', airline: 'Accor', name: 'ALL Accor', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /accor/gi,
+    accountUrl: 'https://all.accor.com',
+    tiers: ['Classic', 'Silver', 'Gold', 'Platinum', 'Diamond'],
+    allianceTiers: {},
+  },
+  bestwestern: {
+    id: 'bestwestern', kind: 'hotel', airline: 'Best Western', name: 'Best Western Rewards', unit: 'points',
+    alliance: null,
+    ownAirline: /(?!)/,
+    keywords: /best\s+western/gi,
+    accountUrl: 'https://www.bestwestern.com/en_US/best-western-rewards.html',
+    tiers: ['Blue', 'Gold', 'Platinum', 'Diamond', 'Diamond Select'],
+    allianceTiers: {},
+  },
 };
 
 // { alliance, tier } for a programme and status. `alliance` is null when the
@@ -191,7 +265,7 @@ export const allianceTierOf = (programId, status) => {
   return program ? { alliance: program.alliance, tier: program.allianceTiers[status] || null } : null;
 };
 
-export const MAX_LOYALTY_PROGRAMS = 10;
+export const MAX_LOYALTY_PROGRAMS = 20;
 export const MAX_ACTIVITY = 30;
 export const MAX_STATEMENT_CHARS = 200000;
 

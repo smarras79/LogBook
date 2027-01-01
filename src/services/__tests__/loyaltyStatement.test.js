@@ -138,6 +138,14 @@ describe('frequent-flyer statement reader', () => {
     expect(cleanProgramRecord({ program: 'flyingblue', status: 'nonsense' }).status).toBe('Explorer');
   });
 
+  it('has hotel programmes, which have no alliance and no flights', () => {
+    expect(LOYALTY_PROGRAMS.marriott.kind).toBe('hotel');
+    expect(allianceTierOf('hilton', 'Diamond')).toEqual({ alliance: null, tier: null });
+    const st = parseStatement('Marriott Bonvoy\nTitanium Elite member\nPoints balance: 212,400\n03/02/2026 Stay at Courtyard Newark 4,310 points');
+    expect(st).toMatchObject({ program: 'marriott', balance: 212400, status: 'Titanium Elite', activity: [] });
+    expect(LOYALTY_PROGRAMS.hyatt.ownAirline.test('Hyatt Air')).toBe(false);
+  });
+
   it('stores a bounded, fixed-shape record', () => {
     const rec = cleanProgramRecord({ program: 'united', memberNumber: ' ab-123 456 <x>', status: 'Emperor', balance: '84312.4', extra: 'x', activity: [{ date: '2026-11-02T10:00', flight: 'UA1549', route: 'EWR-SFO', miles: 2565, note: 'x' }] });
     expect(rec.memberNumber).toBe('AB123456X');

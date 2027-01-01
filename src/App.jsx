@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   Plus, Plane, Edit2, Trophy, Loader2, Mail, Check, AlertCircle, Users, Mountain,
   LogIn, LogOut, User, Shield
@@ -52,12 +52,14 @@ import StatsSection from './components/StatsSection';
 import AuthModal from './components/AuthModal';
 import FlightListSection from './components/FlightListSection';
 import ThemeToggle from './components/ThemeToggle';
-import LoyaltySection from './components/LoyaltySection';
-import CardRewardsSection from './components/CardRewardsSection';
 import { cleanCardRecord, MAX_CARD_PROGRAMS } from './services/cardRewards';
 import { cleanProgramRecord, MAX_LOYALTY_PROGRAMS } from './services/loyaltyStatement';
 import FlightMatchingSection from './components/FlightMatchingSection';
 import AdminDashboard from './components/AdminDashboard';
+
+// Loaded on demand, for signed-in users only: these carry the programme lists and the logos.
+const LoyaltySection = lazy(() => import('./components/LoyaltySection'));
+const CardRewardsSection = lazy(() => import('./components/CardRewardsSection'));
 
 // The primary admin email — this user is auto-granted admin on first sign-in
 const INITIAL_ADMIN_EMAIL = 'simone.marras@gmail.com';
@@ -2551,6 +2553,7 @@ const FlightTracker = () => {
       </div>
 
       {authUser && (
+        <Suspense fallback={null}>
         <LoyaltySection
           cardPrograms={cardPrograms}
           programs={loyaltyPrograms}
@@ -2560,9 +2563,11 @@ const FlightTracker = () => {
             `Your ${program.name} balance, status and statement flights will be removed from LogBook. Your airline account is not affected.`,
             { title: `Remove ${program.name}?`, danger: true, confirmLabel: 'Remove' })}
         />
+        </Suspense>
       )}
 
       {authUser && (
+        <Suspense fallback={null}>
         <CardRewardsSection
           cards={cardPrograms}
           loyaltyPrograms={loyaltyPrograms}
@@ -2571,6 +2576,7 @@ const FlightTracker = () => {
             `This card and its ${program.name} balance will be removed from LogBook. Your card account is not affected.`,
             { title: `Remove ${program.name}?`, danger: true, confirmLabel: 'Remove' })}
         />
+        </Suspense>
       )}
 
       {/* Leaderboard Modal */}

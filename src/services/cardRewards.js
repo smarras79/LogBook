@@ -17,37 +17,37 @@ export const CARD_PROGRAMS = {
     id: 'chase', issuer: 'Chase', name: 'Ultimate Rewards', unit: 'points',
     accountUrl: 'https://www.chase.com/personal/credit-cards/ultimate-rewards',
     products: [{ name: 'Sapphire Preferred', fee: 95 }, { name: 'Sapphire Reserve', fee: 795 }, { name: 'Ink Business Preferred', fee: 95 }, { name: 'Sapphire Reserve for Business', fee: 795 }, { name: 'Freedom Unlimited', fee: 0 }, { name: 'Freedom Flex', fee: 0 }, { name: 'Ink Business Cash', fee: 0 }, { name: 'Ink Business Unlimited', fee: 0 }],
-    partners: ['united', 'southwest', 'jetblue', 'aeroplan', 'ba', 'flyingblue', 'krisflyer'],
+    partners: ['united', 'southwest', 'jetblue', 'aeroplan', 'ba', 'flyingblue', 'krisflyer', 'hyatt', 'marriott', 'ihg'],
   },
   amex: {
     id: 'amex', issuer: 'American Express', short: 'Amex', name: 'Membership Rewards', unit: 'points',
     accountUrl: 'https://global.americanexpress.com/rewards',
     products: [{ name: 'Platinum Card', fee: 895 }, { name: 'Gold Card', fee: 325 }, { name: 'Green Card', fee: 150 }, { name: 'Business Platinum', fee: 895 }, { name: 'Business Gold', fee: 375 }, { name: 'EveryDay', fee: 0 }, { name: 'EveryDay Preferred', fee: 95 }, { name: 'Business Green', fee: 95 }, { name: 'Blue Business Plus', fee: 0 }],
-    partners: ['delta', 'jetblue', 'aeroplan', 'ana', 'ba', 'cathay', 'emirates', 'etihad', 'flyingblue', 'qantas', 'qatar', 'krisflyer'],
+    partners: ['delta', 'jetblue', 'aeroplan', 'ana', 'ba', 'cathay', 'emirates', 'etihad', 'flyingblue', 'qantas', 'qatar', 'krisflyer', 'hilton', 'marriott', 'choice'],
   },
   citi: {
     id: 'citi', issuer: 'Citi', name: 'ThankYou Rewards', unit: 'points',
     accountUrl: 'https://www.thankyou.com',
     products: [{ name: 'Strata Elite', fee: 595 }, { name: 'Strata Premier', fee: 95 }, { name: 'Strata', fee: 0 }, { name: 'Double Cash', fee: 0 }, { name: 'Custom Cash', fee: 0 }, { name: 'Rewards Plus', fee: 0 }],
-    partners: ['american', 'jetblue', 'flyingblue', 'cathay', 'emirates', 'etihad', 'qantas', 'qatar', 'krisflyer', 'turkish'],
+    partners: ['american', 'jetblue', 'flyingblue', 'cathay', 'emirates', 'etihad', 'qantas', 'qatar', 'krisflyer', 'turkish', 'choice', 'wyndham', 'accor'],
   },
   capitalone: {
     id: 'capitalone', issuer: 'Capital One', name: 'Capital One Miles', unit: 'miles',
     accountUrl: 'https://www.capitalone.com/credit-cards/benefits/rewards/',
     products: [{ name: 'Venture X', fee: 395 }, { name: 'Venture Rewards', fee: 95, aka: ['Venture'] }, { name: 'VentureOne', fee: 0 }, { name: 'Venture X Business', fee: 395 }, { name: 'Venture Business', fee: 95 }],
-    partners: ['aeroplan', 'ba', 'cathay', 'emirates', 'etihad', 'flyingblue', 'qantas', 'krisflyer', 'turkish'],
+    partners: ['aeroplan', 'ba', 'cathay', 'emirates', 'etihad', 'flyingblue', 'qantas', 'krisflyer', 'turkish', 'wyndham', 'choice', 'accor'],
   },
   bilt: {
     id: 'bilt', issuer: 'Bilt', name: 'Bilt Rewards', unit: 'points',
     accountUrl: 'https://www.biltrewards.com',
     products: [{ name: 'Bilt Palladium', fee: 495 }, { name: 'Bilt Obsidian', fee: 95 }, { name: 'Bilt Blue', fee: 0 }],
-    partners: ['united', 'alaska', 'aeroplan', 'ba', 'cathay', 'emirates', 'flyingblue', 'turkish'],
+    partners: ['united', 'alaska', 'aeroplan', 'ba', 'cathay', 'emirates', 'flyingblue', 'turkish', 'hyatt', 'marriott', 'hilton', 'ihg', 'accor'],
   },
   wellsfargo: {
     id: 'wellsfargo', issuer: 'Wells Fargo', name: 'Wells Fargo Rewards', unit: 'points',
     accountUrl: 'https://www.wellsfargo.com/rewards/',
     products: [{ name: 'Autograph Journey', fee: 95 }, { name: 'Autograph', fee: 0 }],
-    partners: ['ba', 'flyingblue'],
+    partners: ['ba', 'flyingblue', 'choice'],
   },
 
   // Airline co-branded cards: the miles go straight to the airline programme in
@@ -119,6 +119,44 @@ export const CARD_PROGRAMS = {
     partners: [],
   },
 
+  // Hotel co-branded cards, which work like the airline ones.
+  cb_marriott: {
+    id: 'cb_marriott', issuer: 'Marriott', bank: 'Chase / American Express', earnsInto: 'marriott',
+    accountUrl: 'https://www.marriott.com/credit-cards.mi',
+    products: [{ name: 'Marriott Bonvoy Bold', fee: 0 }, { name: 'Marriott Bonvoy Boundless', fee: 95 }, { name: 'Marriott Bonvoy Bountiful', fee: 250 }, { name: 'Marriott Bonvoy Bevy', fee: 250 }, { name: 'Marriott Bonvoy Brilliant', fee: 650 }, { name: 'Marriott Bonvoy Business', fee: 125 }],
+    partners: [],
+  },
+  cb_hilton: {
+    id: 'cb_hilton', issuer: 'Hilton', bank: 'American Express', earnsInto: 'hilton',
+    accountUrl: 'https://www.americanexpress.com',
+    products: [{ name: 'Hilton Honors Card', fee: 0 }, { name: 'Hilton Honors Surpass', fee: 150 }, { name: 'Hilton Honors Aspire', fee: 550 }, { name: 'Hilton Honors Business', fee: 195 }],
+    partners: [],
+  },
+  cb_hyatt: {
+    id: 'cb_hyatt', issuer: 'Hyatt', bank: 'Chase', earnsInto: 'hyatt',
+    accountUrl: 'https://www.chase.com',
+    products: [{ name: 'World of Hyatt Card', fee: 95 }, { name: 'World of Hyatt Business Card', fee: 199 }],
+    partners: [],
+  },
+  cb_ihg: {
+    id: 'cb_ihg', issuer: 'IHG', bank: 'Chase', earnsInto: 'ihg',
+    accountUrl: 'https://www.chase.com',
+    products: [{ name: 'IHG One Rewards Traveler', fee: 0 }, { name: 'IHG One Rewards Premier', fee: 150 }, { name: 'IHG One Rewards Premier Business', fee: 150 }],
+    partners: [],
+  },
+  cb_wyndham: {
+    id: 'cb_wyndham', issuer: 'Wyndham', bank: 'Barclays', earnsInto: 'wyndham',
+    accountUrl: 'https://www.barclaysus.com',
+    products: [{ name: 'Wyndham Rewards Earner', fee: 0 }, { name: 'Wyndham Rewards Earner Plus', fee: 75 }, { name: 'Wyndham Rewards Earner Business', fee: 95 }],
+    partners: [],
+  },
+  cb_choice: {
+    id: 'cb_choice', issuer: 'Choice Hotels', bank: 'Wells Fargo', earnsInto: 'choice',
+    accountUrl: 'https://www.wellsfargo.com',
+    products: [{ name: 'Choice Privileges Mastercard', fee: 0 }, { name: 'Choice Privileges Select Mastercard', fee: 95 }],
+    partners: [],
+  },
+
   // Any card that is not listed: the user types its name and fee.
   other: { id: 'other', issuer: 'Other', name: 'Other card', unit: 'points', generic: true, accountUrl: '', products: [], partners: [] },
 };
@@ -131,7 +169,7 @@ export const cardProgramsFor = (airlineProgramId) =>
 export const cobrandFor = (airlineProgramId) =>
   Object.values(CARD_PROGRAMS).find(card => card.earnsInto === airlineProgramId) || null;
 
-export const MAX_CARD_PROGRAMS = 10;
+export const MAX_CARD_PROGRAMS = 20;
 
 // What is stored for one card: fixed fields, bounded sizes, no full card number.
 export const cleanCardRecord = (record) => {

@@ -41,6 +41,9 @@ describe('card reward programmes', () => {
     expect(rec.balance).toBe(null);
     expect(feeOf(rec)).toBe(350);
     expect(cardProgramsFor('united').map(c => c.id)).toEqual(['chase', 'bilt']);
+    expect(cardProgramsFor('hyatt').map(c => c.id)).toEqual(['chase', 'bilt']);
+    expect(cobrandFor('hilton').id).toBe('cb_hilton');
+    expect(listedFee('cb_marriott', 'Marriott Bonvoy Brilliant')).toBe(650);
   });
   it('finds the fee of a card whose name was typed by hand', () => {
     expect(listedFee('citi', 'Strata Premier')).toBe(95);

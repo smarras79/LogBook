@@ -449,6 +449,24 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await citi.waitFor({ timeout: 10000 }).catch(() => {});
     const citiText = await citi.innerText().catch(() => '');
     check('Citi Strata Premier is in the list with its fee, and a hand-typed name still finds the fee', options.some(o => /Citi Strata Premier · \$95 a year/.test(o)) && citiFee === '95' && /Citi Strata Premier/.test(citiText) && /\$95 \/ yr/.test(citiText), `${options.length} options, fee ${citiFee}, ${citiText.replace(/\s+/g, ' ').slice(0, 80)}`);
+    // a hotel programme and its co-branded card
+    await page.locator('[data-loyalty-add]').click();
+    const groups = await page.locator('#loyalty-program optgroup').evaluateAll(els => els.map(e => e.label));
+    await page.selectOption('#loyalty-program', 'hyatt');
+    await page.selectOption('#loyalty-status', 'Globalist');
+    await page.fill('#loyalty-balance', '55000');
+    await page.locator('[data-loyalty-dialog] button[type="submit"]').click();
+    const hyatt = page.locator('[data-loyalty-card="hyatt"]');
+    await hyatt.waitFor({ timeout: 10000 }).catch(() => {});
+    const hyattText = await hyatt.innerText().catch(() => '');
+    await page.locator('[data-card-add]').click();
+    await page.selectOption('#card-product', 'cb_hyatt|World of Hyatt Card');
+    await page.locator('[data-card-dialog] button[type="submit"]').click();
+    const hyattCard = page.locator('[data-card-rewards-card="cb_hyatt"]');
+    await hyattCard.waitFor({ timeout: 10000 }).catch(() => {});
+    const hyattCardText = await hyattCard.innerText().catch(() => '');
+    check('a hotel programme can be added, lists the cards that transfer to it, and its co-branded card shows the fee and balance', groups.join() === 'Airlines,Hotels' && /World of Hyatt/i.test(hyattText) && /55,000/.test(hyattText) && /Globalist status with Hyatt/.test(hyattText) && /Chase/.test(hyattText) && /Bilt/.test(hyattText)
+      && /\$95 \/ yr/.test(hyattCardText) && /55,000/.test(hyattCardText), `${groups.join()} / ${hyattText.replace(/\s+/g, ' ').slice(0, 120)}`);
     // a card that is not in the list, entered by hand
     await page.locator('[data-card-add]').click();
     const lastOption = (await page.locator('#card-product option').allInnerTexts()).pop();
@@ -459,7 +477,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     const otherCard = page.locator('[data-card-rewards-card="other"]');
     await otherCard.waitFor({ timeout: 10000 }).catch(() => {});
     const otherText = await otherCard.innerText().catch(() => '');
-    check('"Other" at the end of the list adds a card by hand with its own name and fee', /^Other/.test(lastOption) && /Credit Union Travel/.test(otherText) && /\$49 \/ yr/.test(otherText) && !/Open my account/.test(otherText), `${lastOption} / ${otherText.replace(/\s+/g, ' ').slice(0, 80)}`);
+    check('"Other" at the end of the list adds a card by hand with its own name and fee', /^Other/.test(lastOption) && /Credit Union Travel/.test(otherText) && /\$49 \/ yr/.test(otherText) && !/Go to my account/.test(otherText), `${lastOption} / ${otherText.replace(/\s+/g, ' ').slice(0, 80)}`);
     // an airline co-branded card: no balance field, and the airline's own balance is shown
     await page.locator('[data-card-add]').click();
     await page.selectOption('#card-product', 'cb_united|United Quest Card');

@@ -16,9 +16,9 @@ const shortDay = (isoDate) => {
 const maskNumber = (n) => (n.length > 4 ? `•••• ${n.slice(-4)}` : n);
 
 // Why the balance is typed or pasted and not fetched.
-const NO_FETCH_NOTE = 'Airlines do not allow other websites to retrieve your frequent-flyer account automatically: '
+const NO_FETCH_NOTE = 'Airlines and hotel groups do not allow other websites to retrieve your loyalty account automatically: '
   + 'their terms of use prohibit automated access and sharing your password with third parties. '
-  + 'So LogBook never connects to your airline account. You enter your details yourself, or paste your own statement.';
+  + 'So LogBook never connects to your airline or hotel account. You enter your details yourself, or paste your own statement.';
 
 // The airline's logo mark on a white tile, so it reads the same in both styles.
 const ProgramLogo = ({ id }) => {
@@ -84,7 +84,7 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
     <div style={modalOverlay} role="dialog" aria-modal="true" aria-labelledby="loyalty-title" data-loyalty-dialog>
       <form onSubmit={submit} style={{ ...modalContent, width: 'min(540px, 92vw)', maxHeight: '90vh', overflowY: 'auto', boxSizing: 'border-box' }}>
         <h2 id="loyalty-title" style={{ margin: '0 0 14px', fontSize: '20px', fontWeight: 600 }}>
-          {editing ? `Update ${program.name}` : 'Add a frequent-flyer programme'}
+          {editing ? `Update ${program.name}` : 'Add a loyalty programme'}
         </h2>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', marginBottom: '14px' }}>
@@ -92,8 +92,12 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
             <label style={label} htmlFor="loyalty-program">Programme</label>
             <select id="loyalty-program" style={field} value={programId} disabled={editing}
               onChange={(e) => { setProgramId(e.target.value); setStatus(LOYALTY_PROGRAMS[e.target.value].tiers[0]); }}>
-              {Object.values(LOYALTY_PROGRAMS).map(p => (
-                <option key={p.id} value={p.id} disabled={!editing && taken.includes(p.id)}>{p.airline} · {p.name}</option>
+              {[['Airlines', p => p.kind !== 'hotel'], ['Hotels', p => p.kind === 'hotel']].map(([group, belongs]) => (
+                <optgroup key={group} label={group}>
+                  {Object.values(LOYALTY_PROGRAMS).filter(belongs).map(p => (
+                    <option key={p.id} value={p.id} disabled={!editing && taken.includes(p.id)}>{p.airline} · {p.name}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
@@ -118,7 +122,7 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
         <div style={{ border: '1px solid var(--border)', borderRadius: '12px', padding: '12px', marginBottom: '12px' }}>
           <label style={{ ...label, fontSize: '13px', color: 'var(--text)' }} htmlFor="loyalty-statement">Or read it from a statement</label>
           <p style={{ margin: '0 0 8px', fontSize: '12.5px', color: 'var(--text-2)', lineHeight: 1.5 }}>
-            Open your account activity on the airline's website (or a statement email), select the text, copy it and paste it here.
+            Open your account activity on the airline's or hotel's website (or a statement email), select the text, copy it and paste it here.
           </p>
           <textarea id="loyalty-statement" rows={5} value={statement} onChange={(e) => setStatement(e.target.value)}
             placeholder="Paste your account activity or statement here…"
@@ -135,8 +139,8 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
         <div style={{ display: 'flex', gap: '10px', background: 'var(--tint-accent)', border: '1px solid var(--tint-accent-border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '16px', fontSize: '12.5px', color: 'var(--accent-text)', lineHeight: 1.5 }}>
           <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: '1px' }} />
           <div>
-            Airlines do not allow other websites to retrieve your frequent-flyer account automatically, so
-            LogBook never asks for your airline password and never signs in to your airline account.
+            Airlines and hotel groups do not allow other websites to retrieve your loyalty account automatically, so
+            LogBook never asks for your airline or hotel password and never signs in to those accounts.
             A pasted statement is read <strong>only inside this browser</strong>: the balance, the status and the flight
             lines are kept, and everything else (card purchases, transfers, names, addresses) is discarded.
           </div>
@@ -175,7 +179,7 @@ const LoyaltySection = ({ programs, flights, cardPrograms, onChange, confirmRemo
     <section data-loyalty style={{ marginBottom: '14px' }}>
       <div className="section-head">
         <h3 onClick={toggle}>
-          {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Frequent Flyer
+          {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Frequent Flyer &amp; Hotels
         </h3>
         {canAdd && (
           <span className="tip-host">
@@ -190,7 +194,7 @@ const LoyaltySection = ({ programs, flights, cardPrograms, onChange, confirmRemo
 
       {expanded && list.length === 0 && (
         <div className="strip" style={{ color: 'var(--text-2)' }}>
-          <span>Keep the balance and status of your frequent-flyer programmes next to your flights.</span>
+          <span>Keep the balance and status of your airline and hotel loyalty programmes next to your flights.</span>
         </div>
       )}
 
@@ -224,7 +228,7 @@ const LoyaltySection = ({ programs, flights, cardPrograms, onChange, confirmRemo
                     ? <>{record.status} counts as <b>{allianceTier.alliance} {allianceTier.tier}</b> on partner airlines</>
                     : (allianceTier && allianceTier.alliance
                       ? <>No {allianceTier.alliance} status at {record.status} level</>
-                      : <>{program.airline} is not in an airline alliance</>)}
+                      : (program.kind === 'hotel' ? <>{record.status} status with {program.airline}</> : <>{program.airline} is not in an airline alliance</>))}
                 </div>
                 {cardProgramsFor(program.id).length > 0 && (
                   <div className="ff-transfer" data-loyalty-cards>
@@ -290,7 +294,7 @@ const LoyaltySection = ({ programs, flights, cardPrograms, onChange, confirmRemo
 
                 <div className="ff-actions">
                   <a className="btn btn-soft btn-sm" href={program.accountUrl} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink size={13} /> Open my account
+                    <ExternalLink size={13} /> Go to my account
                   </a>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog({ initial: record })} data-loyalty-update>
                     <Edit2 size={13} /> Update

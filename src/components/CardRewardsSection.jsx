@@ -160,7 +160,7 @@ const CardDialog = ({ initial, onSave, onCancel }) => {
           {program.earnsInto ? (
             <div style={{ fontSize: '12.5px', color: 'var(--text-2)' }} data-card-direct-note>
               This card's {LOYALTY_PROGRAMS[program.earnsInto].unit} go straight to your {LOYALTY_PROGRAMS[program.earnsInto].name} account.
-              Keep that balance on its Frequent Flyer card.
+              Keep that balance on its card under Frequent Flyer & Hotels.
             </div>
           ) : (
             <div>
@@ -262,7 +262,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                 </div>
                 <div className="stat-sub" style={{ whiteSpace: 'normal' }}>
                   {program.earnsInto
-                    ? (linked ? `Your ${LOYALTY_PROGRAMS[program.earnsInto].name} balance` : `Add ${LOYALTY_PROGRAMS[program.earnsInto].name} under Frequent Flyer to see the balance`)
+                    ? (linked ? `Your ${LOYALTY_PROGRAMS[program.earnsInto].name} balance` : `Add ${LOYALTY_PROGRAMS[program.earnsInto].name} under Frequent Flyer & Hotels to see the balance`)
                     : `Updated ${formatDay(record.updatedAt)}`}
                 </div>
                 <RenewalNote record={record} />
@@ -291,7 +291,7 @@ const CardRewardsSection = ({ cards, loyaltyPrograms, onChange, confirmRemove })
                 <div className="ff-actions">
                   {program.accountUrl && (
                     <a className="btn btn-soft btn-sm" href={program.accountUrl} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink size={13} /> Open my account
+                      <ExternalLink size={13} /> Go to my account
                     </a>
                   )}
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog({ initial: record })} data-card-update>
