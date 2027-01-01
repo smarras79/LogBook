@@ -13,7 +13,7 @@ export const CARD_PROGRAMS = {
     partners: ['united', 'southwest', 'jetblue', 'aeroplan', 'ba', 'flyingblue', 'krisflyer'],
   },
   amex: {
-    id: 'amex', issuer: 'American Express', name: 'Membership Rewards', unit: 'points',
+    id: 'amex', issuer: 'American Express', short: 'Amex', name: 'Membership Rewards', unit: 'points',
     accountUrl: 'https://global.americanexpress.com/rewards',
     partners: ['delta', 'jetblue', 'aeroplan', 'ana', 'ba', 'cathay', 'emirates', 'etihad', 'flyingblue', 'qantas', 'qatar', 'krisflyer'],
   },
@@ -38,6 +38,10 @@ export const CARD_PROGRAMS = {
     partners: ['ba', 'flyingblue'],
   },
 };
+
+// The card programmes whose points can be moved to an airline programme.
+export const cardProgramsFor = (airlineProgramId) =>
+  Object.values(CARD_PROGRAMS).filter(card => card.partners.includes(airlineProgramId));
 
 export const MAX_CARD_PROGRAMS = 10;
 

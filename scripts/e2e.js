@@ -394,7 +394,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     await page.locator('[data-loyalty-dialog] button[type="submit"]').click();
     await page.locator('[data-loyalty-dialog]').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
     const second = await card.innerText().catch(() => '');
-    check('the card shows the statement balance, status and flight', /84,312/.test(second) && /Premier Gold/.test(second) && /UA1549/.test(second) && !/Chase/.test(second) && /Star Alliance Gold/.test(second), second.replace(/\s+/g, ' ').slice(0, 160));
+    check('the card shows the statement balance, status and flight', /84,312/.test(second) && /Premier Gold/.test(second) && /UA1549/.test(second) && !/Explorer|1,204/.test(second) && /Star Alliance Gold/.test(second), second.replace(/\s+/g, ' ').slice(0, 160));
     await page.screenshot({ path: path.join(shots, 'e2e-loyalty.png') });
     await page.reload();
     await card.waitFor({ timeout: 15000 }).catch(() => {});
@@ -417,6 +417,10 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     const text = await rewards.innerText().catch(() => '');
     check('a card rewards programme is saved with its balance, and digits cannot be typed into the card name', !/\d/.test(typedName) && /Ultimate Rewards/.test(text) && /120,000/.test(text) && !/4111/.test(text), typedName);
     check('the card shows the airline programmes its points can move to', /MileagePlus/.test(text) && /Aeroplan/.test(text));
+    const partners = page.locator('[data-loyalty-card="united"] [data-loyalty-card-partner]');
+    const partnerText = await page.locator('[data-loyalty-card="united"] [data-loyalty-cards]').innerText().catch(() => '');
+    check('an airline card lists the card programmes that transfer to it, and marks the user\'s own', (await partners.count()) === 2 && /Chase/.test(partnerText) && /Bilt/.test(partnerText)
+      && (await page.locator('[data-loyalty-card="united"] [data-loyalty-card-partner="chase"].ff-bank-mine').count()) === 1, partnerText);
     await page.screenshot({ path: path.join(shots, 'e2e-card-rewards.png') });
   }
 

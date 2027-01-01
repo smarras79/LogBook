@@ -2552,6 +2552,7 @@ const FlightTracker = () => {
 
       {authUser && (
         <LoyaltySection
+          cardPrograms={cardPrograms}
           programs={loyaltyPrograms}
           flights={flights}
           onChange={saveLoyaltyPrograms}

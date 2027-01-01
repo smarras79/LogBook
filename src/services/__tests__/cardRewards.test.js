@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CARD_PROGRAMS, cleanCardRecord } from '../cardRewards';
+import { CARD_PROGRAMS, cleanCardRecord, cardProgramsFor } from '../cardRewards';
 import { LOYALTY_PROGRAMS } from '../loyaltyStatement';
 
 describe('card reward programmes', () => {
@@ -8,6 +8,11 @@ describe('card reward programmes', () => {
       expect(program.partners.length).toBeGreaterThan(0);
       for (const id of program.partners) expect(LOYALTY_PROGRAMS[id]).toBeTruthy();
     }
+  });
+  it('lists the card programmes that transfer to an airline programme', () => {
+    expect(cardProgramsFor('united').map(c => c.id)).toEqual(['chase', 'bilt']);
+    expect(cardProgramsFor('flyingblue').length).toBeGreaterThan(3);
+    expect(cardProgramsFor('milesandmore')).toEqual([]);
   });
   it('stores a fixed-shape record and can never hold a card number', () => {
     const rec = cleanCardRecord({ program: 'chase', cardName: 'Sapphire 4111 1111 1111 1111 Preferred', balance: '120000.6', cvv: '123', number: '4111111111111111' });

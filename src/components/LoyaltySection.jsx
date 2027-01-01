@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { BadgeCheck, ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, Plus, ShieldCheck, Trash2, Edit2, Check } from 'lucide-react';
 import { modalOverlay, modalContent } from '../styles/constants';
-import { AIRLINE_LOGOS } from '../data/airlineLogos';
+import { AIRLINE_LOGOS, BANK_LOGOS } from '../data/airlineLogos';
+import { cardProgramsFor } from '../services/cardRewards';
 import { LOYALTY_PROGRAMS, MAX_LOYALTY_PROGRAMS, parseStatement, isInLogbook, cleanProgramRecord, allianceTierOf } from '../services/loyaltyStatement';
 
 const formatDay = (isoDate) => {
@@ -151,7 +152,8 @@ const ProgramDialog = ({ initial, taken, onSave, onCancel }) => {
 };
 
 // The user's frequent-flyer programmes, one card each.
-const LoyaltySection = ({ programs, flights, onChange, confirmRemove }) => {
+const LoyaltySection = ({ programs, flights, cardPrograms, onChange, confirmRemove }) => {
+  const myCards = (cardPrograms || []).map(c => c.program);
   const [expanded, setExpanded] = useState(() => { try { return localStorage.getItem('loyaltyExpanded') !== 'false'; } catch (e) { return true; } });
   const [dialog, setDialog] = useState(null); // null | { initial }
   const [shown, setShown] = useState({});     // programme id -> member number visible
@@ -224,6 +226,28 @@ const LoyaltySection = ({ programs, flights, onChange, confirmRemove }) => {
                       ? <>No {allianceTier.alliance} status at {record.status} level</>
                       : <>{program.airline} is not in an airline alliance</>)}
                 </div>
+                {cardProgramsFor(program.id).length > 0 && (
+                  <div className="ff-transfer" data-loyalty-cards>
+                    <span className="ff-transfer-label">Card points that transfer here</span>
+                    <div className="ff-transfer-list">
+                      {cardProgramsFor(program.id).map(card => {
+                        const logo = BANK_LOGOS[card.id];
+                        const have = myCards.includes(card.id);
+                        return (
+                          <span key={card.id} className={`ff-bank${have ? ' ff-bank-mine' : ''}`} data-loyalty-card-partner={card.id}
+                            title={`${card.issuer} ${card.name}${have ? ' (you have this programme)' : ''}`}>
+                            <span className="ff-bank-logo" aria-hidden="true">
+                              {logo
+                                ? <svg viewBox="0 0 24 24" width="13" height="13"><path fill={logo.color} d={logo.path} /></svg>
+                                : card.issuer.split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                            </span>
+                            {card.short || card.issuer}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div className="stat-sub" style={{ whiteSpace: 'normal' }}>
                   Updated {formatDay(record.updatedAt)}
                   {record.memberNumber && (
