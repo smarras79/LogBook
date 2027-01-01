@@ -305,7 +305,7 @@ exports.confirmEmail = onCall({ region: 'us-central1', maxInstances: 3, enforceA
 // account, not from the record the browser wrote, and a marker that browsers
 // cannot reach makes sure a repeated delivery of the event sends nothing twice.
 exports.notifyOwnerOfNewUser = onDocumentCreated(
-  { document: 'users/{uid}', region: 'us-central1', maxInstances: 2, secrets: [SMTP_USER, SMTP_PASS] },
+  { document: 'users/{uid}', region: 'us-central1', maxInstances: 2, timeoutSeconds: 300, secrets: [SMTP_USER, SMTP_PASS] },
   async (event) => {
     const uid = event.params.uid;
     let user;
@@ -362,8 +362,13 @@ exports.notifyOwnerOfNewUser = onDocumentCreated(
       });
     // The confirmation email signs in to the same mail account at the same
     // moment, and a mail server may turn away the second sign-in. So a refusal
-    // is tried again twice, a few seconds apart, unless the password is wrong (535).
-    const waits = process.env.FUNCTIONS_EMULATOR ? [200, 400] : [6000, 15000];
+    // is tried again, unless the password is wrong (535). The notice is in no
+    // hurry, so it also starts a minute after the sign-up, once the new user's
+    // own confirmation email is out of the way.
+    const emulator = !!process.env.FUNCTIONS_EMULATOR;
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const waits = emulator ? [200, 400] : [30000, 60000];
+    await pause(emulator ? 300 : 60000);
     for (let attempt = 0; ; attempt++) {
       try {
         await send();
@@ -373,7 +378,7 @@ exports.notifyOwnerOfNewUser = onDocumentCreated(
         const last = attempt >= waits.length || reply === 535;
         console.error(`new-user notice ${last ? 'not sent' : 'will be tried again'}:`, (error && error.code) || 'error', 'reply code', reply);
         if (last) return;
-        await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+        await pause(waits[attempt]);
       }
     }
   },
