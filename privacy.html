@@ -146,6 +146,7 @@
         <ul>
             <li>The flights you add: airports, dates, flight number, airline, aircraft type, cabin class, distance, landmarks along the route, and anything you enter yourself such as notes or what you paid.</li>
             <li>Your settings: whether you joined the Global Travel Contest or the Fellow Passenger Finder, and your favourite fellow passengers.</li>
+            <li>Frequent-flyer cards, if you add any: the programme, your status level, your miles balance, the flight lines of a statement you pasted, and your member number if you choose to enter it.</li>
         </ul>
 
         <h3>C. Features you choose to join</h3>
@@ -164,7 +165,7 @@
         <h3>A. Sign in with Google</h3>
         <p>If you sign in with Google, the App receives your basic profile from Google and uses your <strong>email address</strong> as the identifier of your account. Nothing else from your Google Account is read when you sign in.</p>
 
-        <h3>B. Gmail (optional "Add Flights from Gmail")</h3>
+        <h3>B. Gmail (optional "Add from Gmail")</h3>
         <p>If you choose to import flights from Gmail, the App asks Google for temporary, read-only access to your mailbox (the <code>gmail.readonly</code> permission). This is how that access is used:</p>
         <ul>
             <li><strong>Everything happens in your own browser.</strong> Your emails are read by the App running on your device. Email content is never sent to our servers, and the App's operator cannot see your emails.</li>
@@ -195,6 +196,9 @@
 
         <h3>B. Outlook, Hotmail, Live and Microsoft 365 (optional)</h3>
         <p>If you choose to search your Outlook mailbox, you grant the App temporary, read-only access through Microsoft. It is used exactly like the Gmail access described above: the search runs only in your browser, only emails that look like flight bookings are opened, only the flight details of the flights you add are saved, and no email text, attachment, personal mail or payment information is stored or sent to us. The access is kept in memory only, is discarded when the scan ends and expires by itself within about an hour; you can also remove the App at any time under your Microsoft account's privacy settings.</p>
+
+        <h3>C. Frequent-flyer statements (optional)</h3>
+        <p>The App never asks for your airline password and never signs in to your airline account. To update a frequent-flyer card you can paste the text of your own account activity or statement. That text is read only inside your browser and is never uploaded. The App keeps the miles balance, the status level and the lines that are flights (date, flight number, route and miles). Every other line, such as card purchases, transfers, names and addresses, is discarded. The member number is optional; if you enter it, it is stored in your account and is not shown to other users. You can remove a card at any time, which deletes what was kept for it.</p>
 
         <h2>4. Confirmation Email</h2>
         <p>When you create an account with an email address and a password, the App sends one message to that address so you can confirm it is yours. The message is sent through a Gmail account operated by the App's owner and delivered by Google. It contains only a confirmation button with a one-time link; it contains nothing from your logbook. Your address is used for this message and for no other mailing: the App sends no newsletters or advertising. As with any sent email, a copy of the message (your address and the link, which stops working once used or after one day) is kept in the sending account's Sent folder. The App itself stores only a scrambled form of the one-time code, and deletes it once the address is confirmed or the code expires. If the message cannot be sent this way, Google's Firebase service sends a plain confirmation email in its place.</p>
