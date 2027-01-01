@@ -209,12 +209,25 @@ button:disabled { opacity: 0.55; }
 .popover-item { display: flex; align-items: center; gap: 8px; padding: 5px 14px; font-size: 12px; color: var(--text-2); }
 @media (max-width: 1000px) {
   .ft-head { display: none; }
-  .ft-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  /* Narrow screens: date and actions, the route, then two short lines */
+  .ft-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; padding: 10px 14px; }
   .ft-date { grid-column: 1; grid-row: 1; }
+  .ft-date .ft-dim { display: inline; margin-left: 6px; }
   .ft-actions { grid-column: 2; grid-row: 1; }
-  .ft-route { grid-column: 1 / -1; }
-  .ft-flight, .ft-airline, .ft-marks, .ft-class, .ft-sub, .ft-legs { grid-column: 1 / -1; }
-  .ft-distance { grid-column: 1 / -1; text-align: left; }
+  .ft-route { grid-column: 1 / -1; grid-row: 2; }
+  .ft-flight { grid-column: 1; grid-row: 3; }
+  .ft-airline { grid-column: 2; grid-row: 3; }
+  .ft-distance { grid-column: 1; grid-row: 4; text-align: left; }
+  .ft-class { grid-column: 2; grid-row: 4; }
+  .ft-sub, .ft-marks, .ft-legs { grid-column: 1 / -1; }
+  .ft-group { padding: 7px 14px; }
+}
+@media (max-width: 620px) {
+  .section-head { flex-wrap: wrap; }
+  .opt-grid .strip > div:first-child { flex: 1 1 100%; flex-wrap: wrap; row-gap: 2px; }
+  .opt-grid .strip span { white-space: normal; overflow: visible; }
+  .strip { padding: 10px 12px; }
+  .app-header-spacer { display: none; }
 }
 
 .breakdown > div:not(.breakdown-wide) div[style*="border-radius: 99px"] > div { background: var(--accent-gradient) !important; }

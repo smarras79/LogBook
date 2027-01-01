@@ -204,6 +204,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
       flights: { arrayValue: { values: [{ nullValue: null }, { mapValue: { fields: { id: { stringValue: '1' }, legs: { arrayValue: { values: [{ nullValue: null }] } } } } }] } } } }) });
 
     const adminPage = await (await browser.newContext()).newPage();
+    // E2E_THEME=light takes the admin screenshots in the day style
+    if (process.env.E2E_THEME) await adminPage.addInitScript((t) => { try { localStorage.setItem('theme', t); } catch { /* ignore */ } }, process.env.E2E_THEME);
     await adminPage.route('**/*', (route) => (['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort()));
     await adminPage.goto('http://localhost:4173/LogBook/');
     await adminPage.locator('button', { hasText: 'Continue without account' }).click();
@@ -219,6 +221,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
       check('a confirmed account is secured at its first sign-in (older sessions are shut out)', Number(f.validSince && f.validSince.integerValue) > 1600000000 && f.createdVerified && f.createdVerified.booleanValue === true, JSON.stringify(Object.keys(f)));
     }
     await adminPage.locator('button[title="Admin Dashboard"]').click();
+    await adminPage.locator('button[title="Delete user"]').first().waitFor({ timeout: 10000 }).catch(() => {});
+    await adminPage.screenshot({ path: path.join(shots, 'e2e-admin-list.png') });
     await adminPage.fill('input[placeholder^="Search by email"]', victimEmail);
     await adminPage.locator('button[title="Delete user"]').first().waitFor({ timeout: 10000 }).catch(() => {});
     check('the user list loads even with a malformed logbook in it', (await adminPage.locator('button[title="Delete user"]').count()) === 1, (await adminPage.innerText('body')).replace(/\s+/g, ' ').slice(0, 300));
@@ -356,6 +360,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
     check('the policy carries the Google Limited Use statement', /Google API Services User Data Policy<\/a>, including the Limited Use requirements/.test(policy) && /gmail\.readonly/.test(policy));
     const termsLink = await page.locator('[data-site-footer] a', { hasText: 'Terms of Service' }).count();
     check('the site links to the terms of service', termsLink === 1);
+    const terms = await (await page.request.get(new URL('terms.html', page.url()).toString())).text();
+    check('the terms disclaim warranties and limit liability', /PROVIDED "AS IS" AND "AS AVAILABLE"/.test(terms) && /Limitation of Liability/.test(terms) && /indemnify and hold harmless/.test(terms));
   }
 
   // ── night / day switch ──

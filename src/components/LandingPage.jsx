@@ -348,6 +348,12 @@ const LandingPage = ({
               </button>
             </form>
 
+            <p data-terms-notice style={{ textAlign: 'center', margin: '16px 0 0', fontSize: '12px', lineHeight: 1.5, color: 'var(--text-3)' }}>
+              By creating an account, you agree to the{' '}
+              <a href={`${import.meta.env.BASE_URL}terms.html`} target="_blank" rel="noopener noreferrer">Terms of Service</a> and the{' '}
+              <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+            </p>
+
             <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '14px', color: 'var(--text-2)' }}>
               {authMode === 'login' ? "Don't have an account? " : "Already have an account? "}
               <button
