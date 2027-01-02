@@ -1,0 +1,299 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // The caller's email address is confirmed (always true for Google sign-in;
+    // password accounts must click the link in the verification email). Required
+    // for everything other users can see, so nobody can act under an address
+    // that is not theirs.
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true && notBlocked();
+    }
+
+    // A blocked account can do nothing that others can see, whatever program
+    // it uses to talk to the database (the website only signs it out).
+    function notBlocked() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) || (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) != true &&
+        sessionCurrent(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+      );
+    }
+
+    // Sessions that began before the account was secured are shut out.
+    //
+    // Someone can register a password account under an address they do not
+    // own; they cannot confirm it. When the real owner later signs in (with
+    // Google, or by confirming the address), the site records the time of that
+    // sign-in in "validSince". From then on only sessions that started at or
+    // after that moment can use the account, so a session the impostor still
+    // has open is locked out of the logbook for good.
+    function sessionCurrent(data) {
+      return !('validSince' in data) || request.auth.token.auth_time >= data.validSince;
+    }
+
+    // "validSince" can only be set by a confirmed owner, to the start of their
+    // own session; "googleSecured" only from a Google sign-in; "createdVerified"
+    // records truthfully whether the account was confirmed when it was created.
+    function validSecurityFields(data) {
+      return (!('validSince' in data) || (
+          request.auth.token.email_verified == true &&
+          data.validSince == request.auth.token.auth_time)) &&
+        (!('googleSecured' in data) || (
+          data.googleSecured == true && 'validSince' in data &&
+          request.auth.token.firebase.sign_in_provider == 'google.com'));
+    }
+
+    function truthfulCreatedFlag(data) {
+      return !('createdVerified' in data) ||
+        data.createdVerified == (request.auth.token.get('email_verified', false) == true);
+    }
+
+    // The owner of the site: the designated address, confirmed by Google.
+    function isPrimaryAdmin() {
+      return signedIn() &&
+        request.auth.token.email == 'simone.marras@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    // The designated admin (must be a verified address, so nobody can become
+    // admin by registering a password account under that email), or a user
+    // whose own document was flagged isAdmin BY AN ADMIN (users cannot set
+    // that flag themselves — see the users rules below).
+    function isAdminUser() {
+      return isPrimaryAdmin() || (
+        signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('blocked', false) != true
+      );
+    }
+
+    // True when the write leaves the privileged fields exactly as they were.
+    function privilegedFieldsUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['isAdmin', 'blocked', 'blockedAt', 'blockedBy']);
+    }
+
+    // Basic shape of a logbook document, so it cannot be used as free storage
+    // or carry someone else's address.
+    function validUserDoc(data) {
+      return data.get('flights', []) is list &&
+        data.get('flights', []).size() <= 5000 &&
+        data.get('nickname', '') is string &&
+        data.get('nickname', '').size() <= 100 &&
+        data.get('favoritePassengers', []) is list &&
+        data.get('favoritePassengers', []).size() <= 500 &&
+        data.get('contestOptIn', false) is bool &&
+        data.get('flightMatchingOptIn', false) is bool &&
+        data.get('loyaltyPrograms', []) is list &&
+        data.get('loyaltyPrograms', []).size() <= 20 &&
+        data.get('cardPrograms', []) is list &&
+        data.get('cardPrograms', []).size() <= 20 &&
+        data.keys().size() <= 30;
+    }
+
+    // The stored email is either absent/empty or the address the caller signed in with.
+    function ownEmail(data) {
+      return data.get('email', '') == '' ||
+        data.get('email', '') == request.auth.token.get('email', '');
+    }
+
+    // A user's private logbook. Only that user (and the admin) can read it.
+    match /users/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId &&
+        (resource == null || sessionCurrent(resource.data));
+
+      // New accounts start as ordinary, unblocked users.
+      allow create: if signedIn() && request.auth.uid == userId &&
+        request.resource.data.get('isAdmin', false) == false &&
+        request.resource.data.get('blocked', false) == false &&
+        validUserDoc(request.resource.data) &&
+        validSecurityFields(request.resource.data) &&
+        truthfulCreatedFlag(request.resource.data) &&
+        ownEmail(request.resource.data);
+
+      // Owners can edit their logbook but can neither make themselves admin
+      // nor lift a block, and a blocked account cannot write at all.
+      allow update: if signedIn() && request.auth.uid == userId &&
+        resource.data.get('blocked', false) != true &&
+        sessionCurrent(resource.data) &&
+        privilegedFieldsUnchanged() &&
+        validUserDoc(request.resource.data) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['validSince', 'googleSecured', 'createdVerified']) ||
+          (validSecurityFields(request.resource.data) &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdVerified']))) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
+          ownEmail(request.resource.data));
+
+      // Admin dashboard. Every admin can list users and block or unblock
+      // ordinary users. Only the site owner can appoint or remove admins,
+      // change anything else, or delete a logbook.
+      allow read: if isAdminUser();
+      allow update: if isAdminUser() &&
+        resource.data.get('isAdmin', false) != true &&
+        resource.data.get('email', '') != 'simone.marras@gmail.com' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['blocked', 'blockedAt', 'blockedBy']);
+      allow write: if isPrimaryAdmin();
+    }
+
+    // Opt-in leaderboard: nickname and totals only. Email addresses must never
+    // be stored here because every signed-in user can read this collection.
+    function validPublicStats(data) {
+      return !('email' in data) &&
+        data.keys().size() <= 12 &&
+        data.get('displayName', '') is string &&
+        data.get('displayName', '').size() <= 60 &&
+        data.get('totalMiles', 0) is number &&
+        data.get('totalFlights', 0) is number &&
+        data.get('uniqueCountries', 0) is number &&
+        data.get('uniqueAirports', 0) is number &&
+        data.get('totalCO2', 0) is number &&
+        data.get('updatedAt', '') is string &&
+        data.get('updatedAt', '').size() <= 40;
+    }
+
+    match /publicStats/{userId} {
+      allow read: if signedIn();
+      allow create, update: if verified() && request.auth.uid == userId && validPublicStats(request.resource.data);
+      allow delete: if signedIn() && (request.auth.uid == userId || isAdminUser());
+    }
+
+    // Opt-in "fellow passengers" registry.
+    //
+    //   flightRegistry/{FLIGHT_DATE}/passengers/{uid}
+    //
+    // Each traveller owns exactly one entry per flight — their own — and nobody
+    // can add, change or remove anyone else's. The passengers of a flight can be
+    // read only by someone who has registered on that same flight, and flights
+    // cannot be listed, so nobody can browse who flew where.
+    function validPassengerEntry(flightKey) {
+      return flightKey.size() <= 60 &&
+        request.resource.data.keys().hasOnly(['uid', 'nickname', 'addedAt']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.nickname is string &&
+        request.resource.data.nickname.size() <= 60 &&
+        request.resource.data.addedAt is string &&
+        request.resource.data.addedAt.size() <= 40;
+    }
+
+    // Days since 1970 (UTC), by the server's clock.
+    function dayNumber() {
+      return int(request.time.toMillis() / 86400000);
+    }
+
+    // Daily allowance for joining flights in the passenger finder: a counter
+    // that can only go up by one per request and starts again each day.
+    match /registryQuota/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow create, update: if verified() && request.auth.uid == userId &&
+        request.resource.data.keys().hasOnly(['day', 'count', 'lastKey']) &&
+        request.resource.data.day == dayNumber() &&
+        request.resource.data.lastKey is string &&
+        request.resource.data.lastKey.size() <= 60 &&
+        request.resource.data.count is int &&
+        request.resource.data.count >= 1 &&
+        request.resource.data.count <= 300 &&
+        ((resource == null || resource.data.day != dayNumber())
+          ? request.resource.data.count == 1
+          : request.resource.data.count == resource.data.count + 1);
+      allow delete: if false;
+    }
+
+    match /flightRegistry/{flightKey} {
+      // Documents of the previous layout (one shared list per flight, writable
+      // by anyone) are no longer readable or writable; the admin can remove them.
+      allow get, list, create, update: if false;
+      allow delete: if isAdminUser();
+
+      match /passengers/{passengerId} {
+        allow read: if verified() && (
+          request.auth.uid == passengerId ||
+          exists(/databases/$(database)/documents/flightRegistry/$(flightKey)/passengers/$(request.auth.uid))
+        );
+        // Joining a flight costs one unit of the daily allowance (see
+        // registryQuota below), written in the same request and naming this
+        // flight, so nobody can sign up for flights by the thousand to see
+        // who else is listed.
+        allow create: if verified() && request.auth.uid == passengerId &&
+          validPassengerEntry(flightKey) &&
+          getAfter(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.lastKey == flightKey &&
+          getAfter(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.day == dayNumber() &&
+          (!exists(/databases/$(database)/documents/registryQuota/$(request.auth.uid)) ||
+            get(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.day != dayNumber() ||
+            getAfter(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.count ==
+              get(/databases/$(database)/documents/registryQuota/$(request.auth.uid)).data.count + 1);
+        allow update: if verified() && request.auth.uid == passengerId && validPassengerEntry(flightKey);
+        allow delete: if signedIn() && (request.auth.uid == passengerId || isAdminUser());
+      }
+    }
+
+    // Private chat between two travellers. Only the two participants can read
+    // or write it; nobody else (not even the admin) can.
+    function validMessage(msg) {
+      return msg.keys().hasOnly(['from', 'nickname', 'text', 'ts']) &&
+        msg.from == request.auth.uid &&
+        msg.text is string && msg.text.size() > 0 && msg.text.size() <= 2000 &&
+        msg.get('nickname', '') is string && msg.get('nickname', '').size() <= 60 &&
+        msg.get('ts', '') is string && msg.get('ts', '').size() <= 40;
+    }
+
+    // The other participant has switched on the Fellow Passenger Finder, i.e.
+    // has agreed to be contacted by fellow travellers.
+    function acceptsChats(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.get('flightMatchingOptIn', false) == true;
+    }
+
+    match /chats/{chatId} {
+      // "resource == null" lets a participant check whether the chat exists yet;
+      // the id is "<uid>_<uid>", so it must contain the caller's own uid.
+      allow get: if signedIn() && (
+        (resource == null && chatId.matches('(^|.*_)' + request.auth.uid + '(_.*|$)')) ||
+        (resource != null && request.auth.uid in resource.data.participants)
+      );
+      allow list: if false;
+
+      // A chat is opened by one of its two participants, with the other being
+      // someone who opted in to be found and who is listed on a flight the
+      // opener is listed on too. It starts empty or with one message written
+      // by the opener.
+      allow create: if verified() &&
+        request.resource.data.keys().hasOnly(['participants', 'messages', 'flightKey']) &&
+        request.resource.data.flightKey is string &&
+        request.resource.data.flightKey.size() <= 60 &&
+        exists(/databases/$(database)/documents/flightRegistry/$(request.resource.data.flightKey)/passengers/$(request.resource.data.participants[0])) &&
+        exists(/databases/$(database)/documents/flightRegistry/$(request.resource.data.flightKey)/passengers/$(request.resource.data.participants[1])) &&
+        request.resource.data.participants is list &&
+        request.resource.data.participants.size() == 2 &&
+        request.resource.data.participants[0] != request.resource.data.participants[1] &&
+        request.auth.uid in request.resource.data.participants &&
+        (chatId == request.resource.data.participants[0] + '_' + request.resource.data.participants[1] ||
+         chatId == request.resource.data.participants[1] + '_' + request.resource.data.participants[0]) &&
+        acceptsChats(request.resource.data.participants[0] == request.auth.uid
+          ? request.resource.data.participants[1] : request.resource.data.participants[0]) &&
+        request.resource.data.messages is list &&
+        (request.resource.data.messages.size() == 0 ||
+          (request.resource.data.messages.size() == 1 && validMessage(request.resource.data.messages[0])));
+
+      // Messages can only be appended, one at a time, by their real sender.
+      // Earlier messages cannot be edited or removed by either side.
+      // Sending stops as soon as the other person switches the finder off.
+      allow update: if verified() &&
+        request.auth.uid in resource.data.participants &&
+        acceptsChats(resource.data.participants[0] == request.auth.uid
+          ? resource.data.participants[1] : resource.data.participants[0]) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['messages']) &&
+        request.resource.data.messages.size() == resource.data.messages.size() + 1 &&
+        request.resource.data.messages.size() <= 1000 &&
+        (resource.data.messages.size() == 0 ||
+          request.resource.data.messages[0:resource.data.messages.size()] == resource.data.messages) &&
+        validMessage(request.resource.data.messages[resource.data.messages.size()]);
+
+      allow delete: if false;
+    }
+  }
+}

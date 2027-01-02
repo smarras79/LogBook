@@ -1,0 +1,800 @@
+import React, { useState, useEffect } from 'react';
+import { BarChart3, ChevronDown, ChevronUp, Settings, Plane, Globe, Map as MapIcon, Flag, MapPin, CloudRain, Users, DollarSign, CreditCard, Trophy, Mountain, Armchair } from 'lucide-react';
+
+import { ALLIANCE_STYLES, ALLIANCE_MEMBERS_DISPLAY } from '../data/airlines';
+import { isAirlineMatch } from '../utils/airlines';
+
+// Strip variant suffix to get the root family name, e.g. "Boeing 777-300ER" → "Boeing 777"
+const getAircraftRoot = (name) =>
+  name.replace(/\s*(neo|ceo|xwb|lr|er)$/i, '').replace(/-[^-]*$/, '').trim();
+
+// Convert full name to short code: "Boeing 777-300ER" → "B777-300ER", "Airbus A320neo" → "A320neo"
+const shortName = (name) => {
+  if (name.startsWith('Boeing ')) return 'B' + name.slice(7);
+  if (name.startsWith('Airbus ')) return name.slice(7);
+  return name;
+};
+
+// Identify manufacturer from a family root name (handles both normalised and raw codes)
+const getManufacturer = (name) => {
+  if (/^(Boeing|B7\d{2})/i.test(name))   return 'Boeing';
+  if (/^(Airbus|A3\d{2})/i.test(name))   return 'Airbus';
+  if (/^(Embraer|E[12]\d{2})/i.test(name)) return 'Embraer';
+  if (/^CRJ/i.test(name))                return 'Bombardier';
+  if (/^ATR/i.test(name))                return 'ATR';
+  if (/^Q\d{3}/i.test(name))             return 'De Havilland';
+  return 'Other';
+};
+
+// Group a sorted [name, count][] list into family groups
+const groupAircraftByFamily = (list) => {
+  const groups = {};
+  const displayRoots = {};
+  list.forEach(([name, count]) => {
+    // Normalize root through shortName so "Boeing 747" and "B747" merge into the same group.
+    // Use uppercase key so case variants like "B737" and "b737" also merge.
+    const root = shortName(getAircraftRoot(name));
+    const key = root.toUpperCase();
+    if (!groups[key]) {
+      groups[key] = { total: 0, variants: [] };
+      displayRoots[key] = root;
+    }
+    groups[key].total += count;
+    groups[key].variants.push([name, count]);
+  });
+  return Object.entries(groups)
+    .sort((a, b) => b[1].total - a[1].total)
+    .map(([key, { total, variants }]) => ({
+      root: displayRoots[key],
+      total,
+      variants: variants.sort((a, b) => b[1] - a[1]),
+    }));
+};
+
+// Group already-computed families by manufacturer, sorted by total desc
+const groupFamiliesByManufacturer = (families) => {
+  const mfrMap = {};
+  families.forEach(family => {
+    const mfr = getManufacturer(family.root);
+    if (!mfrMap[mfr]) mfrMap[mfr] = { total: 0, families: [] };
+    mfrMap[mfr].total += family.total;
+    mfrMap[mfr].families.push(family);
+  });
+  return Object.entries(mfrMap)
+    .sort((a, b) => b[1].total - a[1].total)
+    .map(([mfr, { total, families }]) => ({ manufacturer: mfr, total, families }));
+};
+
+
+// One statistic: small label, large number, optional line of detail.
+function Tile({ stat, icon, label, value, sub, title }) {
+  return (
+    <div className="card stat-tile" data-stat={stat} title={title || undefined}>
+      <div className="stat-label">{icon} {label}</div>
+      <div className="stat-value num" data-stat-value>{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
+    </div>
+  );
+}
+
+function StatsSection({
+  flights, totalFlightLegs, totalMiles, totalPassengers,
+  uniqueCountries, uniqueContinents, uniqueAirports,
+  totalCarbonKg, totalCarbonTons, totalFlightCarbonKg, totalFlightCarbonTons,
+  allFeatures, topFeatures, allAirlines, topAirlines, allAircraft, topAircraft,
+  sortedAlliances, dominantAlliance, totalFlightsWithAirlines,
+  sortedClasses, milesByClass = [], sortedCarbonByClass, paymentStats, groupedFlights
+}) {
+  const [statsExpanded, setStatsExpanded] = useState(() => {
+    return readStored('statsExpanded', true);
+  });
+  const [chartsExpanded, setChartsExpanded] = useState(() => {
+    return readStored('chartsExpanded', true);
+  });
+  const [visibleStats, setVisibleStats] = useState(() => {
+    const defaults = {
+      flights: true, miles: true, routes: true, countries: true,
+      continents: true, airports: true, co2: true, alliance: true,
+      moon: true, world: true, passengers: true, money: true, milesSpent: true, classMiles: true
+    };
+    const saved = readStored('visibleStats', null);
+    return saved && typeof saved === 'object' ? { ...defaults, ...saved } : defaults;
+  });
+  const [showStatsSettings, setShowStatsSettings] = useState(false);
+  const [showAllAircraft, setShowAllAircraft] = useState(false);
+  const [showAllAirlines, setShowAllAirlines] = useState(false);
+  const [showAllLandmarks, setShowAllLandmarks] = useState(false);
+  const [openAllianceDropdown, setOpenAllianceDropdown] = useState(null);
+
+  useEffect(() => { localStorage.setItem('statsExpanded', JSON.stringify(statsExpanded)); }, [statsExpanded]);
+  useEffect(() => { localStorage.setItem('chartsExpanded', JSON.stringify(chartsExpanded)); }, [chartsExpanded]);
+  useEffect(() => { localStorage.setItem('visibleStats', JSON.stringify(visibleStats)); }, [visibleStats]);
+
+  // Close alliance dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = () => {
+      if (openAllianceDropdown) setOpenAllianceDropdown(null);
+    };
+    document.addEventListener('click', handleClickOutside);
+    return () => document.removeEventListener('click', handleClickOutside);
+  }, [openAllianceDropdown]);
+
+  const groupedAircraft = groupAircraftByFamily(allAircraft || []);
+  const aircraftByMfr = groupFamiliesByManufacturer(groupedAircraft);
+
+  return (
+    <>
+      {/* Stats Dashboard */}
+      <div style={{ marginBottom: '14px' }}>
+        {/* Stats Header with collapse/settings */}
+        <div className="section-head">
+          <div
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}
+            onClick={() => setStatsExpanded(!statsExpanded)}
+          >
+            <h3>
+              {statsExpanded ? <ChevronDown size={16} /> : <ChevronUp size={16} style={{ transform: 'rotate(90deg)' }} />}
+              Travel Statistics
+            </h3>
+            {!statsExpanded && (
+              <span style={{ fontSize: '13px', color: 'var(--text-2)', marginLeft: '10px' }}>
+                {totalFlightLegs} flights • {totalMiles.toLocaleString()} mi • {uniqueCountries.length} countries
+              </span>
+            )}
+          </div>
+          <button
+            onClick={(e) => { e.stopPropagation(); setShowStatsSettings(!showStatsSettings); }}
+            style={{
+              background: showStatsSettings ? 'hsla(190, 75%, 55%, 0.10)' : 'transparent',
+              border: '1px solid var(--border)',
+              borderRadius: '8px',
+              padding: '6px 10px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12px',
+              color: 'var(--text-2)'
+            }}
+            title="Customize visible stats"
+          >
+            <Settings size={14} />
+          </button>
+        </div>
+
+        {/* Stats Settings Panel */}
+        {showStatsSettings && (
+          <div style={{
+            background: 'var(--surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            padding: '16px',
+            marginBottom: '16px',
+            boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
+          }}>
+            <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text)', marginBottom: '12px' }}>
+              Choose which stats to display:
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+              {[
+                { key: 'flights', label: '\u2708\uFE0F Flights' },
+                { key: 'miles', label: '\uD83C\uDF0D Miles' },
+                { key: 'classMiles', label: '\uD83D\uDCBA Miles by Class' },
+                { key: 'routes', label: '\uD83D\uDDFA\uFE0F Routes' },
+                { key: 'countries', label: '\uD83C\uDFF3\uFE0F Countries' },
+                { key: 'continents', label: '\uD83C\uDF0E Continents' },
+                { key: 'airports', label: '\uD83D\uDCCD Airports' },
+                { key: 'co2', label: '\u2601\uFE0F CO\u2082' },
+                { key: 'alliance', label: '\u2B50 Alliance' },
+                { key: 'moon', label: '\uD83C\uDF19 Moon %' },
+                { key: 'world', label: '\uD83C\uDF0D World Laps' },
+                { key: 'passengers', label: '\uD83D\uDC65 Passengers' },
+                { key: 'money', label: '\uD83D\uDCB5 Money' },
+                { key: 'milesSpent', label: '\uD83D\uDCB3 Miles Spent' }
+              ].map(({ key, label }) => (
+                <label key={key} style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  background: visibleStats[key] ? 'hsla(190, 75%, 55%, 0.10)' : 'var(--surface)',
+                  borderRadius: '20px',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  color: visibleStats[key] ? 'var(--indigo-text)' : 'var(--text-2)',
+                  transition: 'all 0.2s ease'
+                }}>
+                  <input
+                    type="checkbox"
+                    checked={visibleStats[key]}
+                    onChange={(e) => setVisibleStats({ ...visibleStats, [key]: e.target.checked })}
+                    style={{ display: 'none' }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Stats Cards */}
+        {statsExpanded && (
+          <div className="stats-row">
+            {(visibleStats.miles || visibleStats.moon || visibleStats.world) && (
+              <div className="card stat-hero" data-stat="miles">
+                {visibleStats.miles && (
+                  <>
+                    <div className="stat-label">Total Miles</div>
+                    <div className="stat-hero-value">
+                      <span className="headline-number num" data-stat-value>{totalMiles.toLocaleString()}</span>
+                      <small>mi</small>
+                    </div>
+                  </>
+                )}
+                {visibleStats.world && (
+                  <div className="stat-goal" title="Earth's circumference: 24,901 miles">
+                    <span>🌍 Around the World</span>
+                    <div className="track"><i style={{ width: `${Math.min(100, (totalMiles / 24901) * 100)}%` }} /></div>
+                    <b className="num">{(totalMiles / 24901).toFixed(2)}×</b>
+                  </div>
+                )}
+                {visibleStats.moon && (
+                  <div className="stat-goal" title="Distance to the Moon: 238,855 miles">
+                    <span>🌙 To the Moon</span>
+                    <div className="track"><i style={{ width: `${Math.min(100, (totalMiles / 238855) * 100)}%` }} /></div>
+                    <b className="num">{((totalMiles / 238855) * 100).toFixed(2)}%</b>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="stat-tiles">
+              {visibleStats.flights && (
+                <Tile stat="flights" icon={<Plane size={14} />} label="Total Flights" value={totalFlightLegs}
+                  sub={flights.length !== totalFlightLegs ? `${flights.length} trips` : null} />
+              )}
+              {visibleStats.routes && (
+                <Tile stat="routes" icon={<MapIcon size={14} />} label="Unique Routes" value={Object.keys(groupedFlights).length} />
+              )}
+              {visibleStats.countries && (
+                <Tile stat="countries" icon={<Flag size={14} />} label="Countries" value={uniqueCountries.length}
+                  sub={uniqueCountries.length > 0 ? `${uniqueCountries.slice(0, 3).join(', ')}${uniqueCountries.length > 3 ? '…' : ''}` : null}
+                  title={uniqueCountries.join(', ')} />
+              )}
+              {visibleStats.continents && (
+                <Tile stat="continents" icon={<Globe size={14} />} label="Continents" value={uniqueContinents.length}
+                  sub={uniqueContinents.length > 0 ? uniqueContinents.join(', ') : null} title={uniqueContinents.join(', ')} />
+              )}
+              {visibleStats.classMiles && milesByClass.length > 0 && (
+                <div data-stat="miles-by-class" className="card stat-tile stat-tile-wide">
+                  <div className="stat-label"><Armchair size={14} /> Miles by Class</div>
+                  <div style={{ display: 'grid', gap: '7px', marginTop: '8px' }}>
+                    {milesByClass.map(([name, miles]) => {
+                      const label = name === 'Economy' ? '🐔 Chicken' : name === 'Premium Economy' ? '💺 Premium Eco' : name === 'Business' ? '💼 Business' : '👑 First';
+                      const share = totalMiles > 0 ? Math.min(100, (miles / totalMiles) * 100) : 0;
+                      return (
+                        <div key={name}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', fontSize: '13px' }}>
+                            <span style={{ whiteSpace: 'nowrap' }}>{label}</span>
+                            <span className="num" style={{ fontWeight: 650, whiteSpace: 'nowrap' }}>
+                              {miles.toLocaleString()} <span style={{ fontWeight: 'normal', color: 'var(--text-3)', fontSize: '11px' }}>mi · {share < 1 && share > 0 ? '<1' : Math.round(share)}%</span>
+                            </span>
+                          </div>
+                          <div className="track" style={{ height: '4px', marginTop: '4px' }}><i style={{ width: `${share}%` }} /></div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {visibleStats.airports && (
+                <Tile stat="airports" icon={<MapPin size={14} />} label="Airports" value={uniqueAirports.length} />
+              )}
+              {visibleStats.co2 && (
+                <Tile stat="co2" icon={<CloudRain size={14} />} label="Your CO₂ (tons)" value={totalCarbonTons} />
+              )}
+              {visibleStats.alliance && dominantAlliance && dominantAlliance !== 'Independent' && (
+                <Tile stat="alliance" icon={<span>{ALLIANCE_STYLES[dominantAlliance].icon}</span>} label="Top Alliance"
+                  value={<span style={{ fontSize: '19px' }}>{dominantAlliance}</span>} />
+              )}
+              {visibleStats.passengers && flights.length > 0 && (
+                <Tile stat="passengers" icon={<Users size={14} />} label="Fellow Passengers" value={totalPassengers.toLocaleString()} sub="on your flights" />
+              )}
+              {visibleStats.money && paymentStats.totalMoneySpent > 0 && (
+                <Tile stat="money" icon={<DollarSign size={14} />} label="Money Spent" value={`$${paymentStats.totalMoneySpent.toLocaleString()}`}
+                  sub={`${paymentStats.moneyFlightCount} trip${paymentStats.moneyFlightCount > 1 ? 's' : ''}`} />
+              )}
+              {visibleStats.milesSpent && paymentStats.totalMilesSpent > 0 && (
+                <Tile stat="miles-redeemed" icon={<CreditCard size={14} />} label="Miles Redeemed" value={paymentStats.totalMilesSpent.toLocaleString()}
+                  sub={`${paymentStats.milesFlightCount} trip${paymentStats.milesFlightCount > 1 ? 's' : ''}`} />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Detailed Charts Section */}
+      {flights.length > 0 && (
+        <div style={{ marginBottom: '14px' }}>
+          {/* Charts Header with collapse */}
+          <div
+            className="section-head" style={{ cursor: 'pointer' }}
+            onClick={() => setChartsExpanded(!chartsExpanded)}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <h3>
+                {chartsExpanded ? <ChevronDown size={16} /> : <ChevronUp size={16} style={{ transform: 'rotate(90deg)' }} />}
+                Detailed Breakdown
+              </h3>
+              {!chartsExpanded && (
+                <span style={{ fontSize: '13px', color: 'var(--text-2)', marginLeft: '10px' }}>
+                  {topAirlines.length} airlines • {topAircraft.length} aircraft • {sortedAlliances.length} alliances
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Charts Grid */}
+          {chartsExpanded && (
+            <div className="breakdown">
+              {/* Top Airlines Chart */}
+              {topAirlines.length > 0 && (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h3 style={{ margin: 0 }}><Plane size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> {showAllAirlines ? 'All Airlines' : 'Top Airlines'}</h3>
+                    {allAirlines && allAirlines.length > 5 && (
+                      <button
+                        onClick={() => setShowAllAirlines(!showAllAirlines)}
+                        style={{
+                          background: showAllAirlines ? '#35cbe9' : 'var(--surface)',
+                          color: showAllAirlines ? '#fff' : 'var(--cyan-text)',
+                          border: '1px solid hsla(190, 75%, 55%, 0.35)',
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          fontSize: '11px',
+                          fontWeight: '600',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {showAllAirlines ? `Show Top 5` : `Show All (${allAirlines.length})`}
+                      </button>
+                    )}
+                  </div>
+                  {(showAllAirlines ? allAirlines : topAirlines).map(([name, count]) => (
+                    <div key={name} style={{ marginBottom: '9px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}><span>{name}</span><span>{count} flight{count > 1 ? 's' : ''}</span></div>
+                      <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
+                        <div style={{ height: '100%', background: '#35cbe9', borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Top Aircraft Chart */}
+              {groupedAircraft.length > 0 && (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <h3 style={{ margin: 0 }}><BarChart3 size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> {showAllAircraft ? 'All Aircraft' : 'Top Aircraft'}</h3>
+                    {groupedAircraft.length > 5 && (
+                      <button
+                        onClick={() => setShowAllAircraft(!showAllAircraft)}
+                        style={{
+                          background: showAllAircraft ? '#e77628' : 'var(--surface)',
+                          color: showAllAircraft ? '#fff' : 'var(--warn-text)',
+                          border: '1px solid #e87c30',
+                          padding: '4px 10px',
+                          borderRadius: '6px',
+                          fontSize: '11px',
+                          fontWeight: '600',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {showAllAircraft ? `Show Top 5` : `Show All (${groupedAircraft.length})`}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Default: flat top-5 family list */}
+                  {!showAllAircraft && groupedAircraft.slice(0, 5).map(({ root, total }) => (
+                    <div key={root} style={{ marginBottom: '9px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
+                        <span>{shortName(root)}</span><span>{total} flight{total !== 1 ? 's' : ''}</span>
+                      </div>
+                      <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
+                        <div style={{ height: '100%', background: '#e77628', borderRadius: '4px', width: `${Math.min(100, (total/flights.length)*100 || 0)}%` }} />
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Show All: full manufacturer → family → variant hierarchy */}
+                  {showAllAircraft && aircraftByMfr.map(({ manufacturer, total: mfrTotal, families }) => (
+                    <div key={manufacturer} style={{ marginBottom: '20px' }}>
+                      {/* Manufacturer header */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '700', color: 'var(--text)', marginBottom: '5px' }}>
+                        <span>{manufacturer}</span>
+                        <span style={{ fontWeight: '600' }}>{mfrTotal} flight{mfrTotal !== 1 ? 's' : ''}</span>
+                      </div>
+                      <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px', marginBottom: '12px' }}>
+                        <div style={{ height: '100%', background: '#dd5c19', borderRadius: '4px', width: `${Math.min(100, (mfrTotal/flights.length)*100 || 0)}%` }} />
+                      </div>
+
+                      {/* Families within manufacturer */}
+                      {families.map(({ root, total: fTotal, variants }) => {
+                        const isGrouped = variants.length > 1;
+                        if (!isGrouped) {
+                          const [name, count] = variants[0];
+                          return (
+                            <div key={root} style={{ paddingLeft: '14px', marginBottom: '10px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
+                                <span>{shortName(name)}</span><span>{count} flight{count !== 1 ? 's' : ''}</span>
+                              </div>
+                              <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
+                                <div style={{ height: '100%', background: '#e77628', borderRadius: '3px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
+                              </div>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div key={root} style={{ paddingLeft: '14px', marginBottom: '12px' }}>
+                            {/* Family root header */}
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '600', marginBottom: '4px' }}>
+                              <span>{shortName(root)}</span><span>{fTotal} flight{fTotal !== 1 ? 's' : ''}</span>
+                            </div>
+                            <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px', marginBottom: '8px' }}>
+                              <div style={{ height: '100%', background: '#e77628', borderRadius: '3px', width: `${Math.min(100, (fTotal/flights.length)*100 || 0)}%` }} />
+                            </div>
+                            {/* Variants */}
+                            {variants.map(([vName, vCount]) => (
+                              <div key={vName} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', paddingLeft: '12px' }}>
+                                <span style={{ color: 'var(--text-3)', fontSize: '11px', flexShrink: 0 }}>└</span>
+                                <div style={{ flex: 1 }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text)', marginBottom: '3px' }}>
+                                    <span>{shortName(vName)}</span><span>{vCount} flight{vCount !== 1 ? 's' : ''}</span>
+                                  </div>
+                                  <div style={{ height: '3px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
+                                    <div style={{ height: '100%', background: 'hsla(30, 75%, 55%, 0.20)', borderRadius: '2px', width: `${Math.min(100, (vCount/flights.length)*100 || 0)}%` }} />
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Class of Service Chart */}
+              {sortedClasses.length > 0 && (
+                <div>
+                  <h3 style={{ marginTop: 0 }}><Trophy size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Class of Service</h3>
+                  {sortedClasses.map(([name, count]) => {
+                    const barColor = name === 'Economy' ? 'var(--warn-text)' :
+                                     name === 'Premium Economy' ? 'var(--accent-text)' :
+                                     name === 'Business' ? 'var(--cyan-text)' :
+                                     'var(--warn-text)'; /* First - gold */
+                    const displayName = name === 'Economy' ? '🐔 Chicken class' :
+                                        name === 'Premium Economy' ? '💺 Premium Economy' :
+                                        name === 'Business' ? '💼 Business' :
+                                        '👑 First';
+                    return (
+                      <div key={name} style={{ marginBottom: '9px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}>
+                          <span>{displayName}</span>
+                          <span>{count} flight{count > 1 ? 's' : ''}</span>
+                        </div>
+                        <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
+                          <div style={{ height: '100%', background: barColor, borderRadius: '4px', width: `${Math.min(100, (count/totalFlightLegs)*100 || 0)}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Alliance Breakdown Chart */}
+              {sortedAlliances.length > 0 && (
+                <div className="breakdown-wide">
+                  <h3 style={{ marginTop: 0 }}><Users size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Airline Alliances</h3>
+                  {sortedAlliances.map(([alliance, count]) => {
+                    const style = ALLIANCE_STYLES[alliance] || ALLIANCE_STYLES['Independent'];
+                    const dropdownId = `chart-alliance-${alliance}`;
+                    const isOpen = openAllianceDropdown === dropdownId;
+                    const members = ALLIANCE_MEMBERS_DISPLAY[alliance] || [];
+                    const hasDropdown = alliance !== 'Independent' && members.length > 0;
+
+                    return (
+                      <div key={alliance} style={{ marginBottom: '9px', position: 'relative' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '5px' }}>
+                          <span
+                            onClick={(e) => {
+                              if (hasDropdown) {
+                                e.stopPropagation();
+                                setOpenAllianceDropdown(isOpen ? null : dropdownId);
+                              }
+                            }}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              cursor: hasDropdown ? 'pointer' : 'default',
+                              padding: '4px 8px',
+                              marginLeft: '-8px',
+                              borderRadius: '6px',
+                              background: isOpen ? style.background : 'transparent',
+                              transition: 'background 0.2s ease'
+                            }}
+                            title={hasDropdown ? `Click to see all ${alliance} members` : ''}
+                          >
+                            <span>{style.icon}</span>
+                            {alliance}
+                            {hasDropdown && (
+                              <span style={{
+                                fontSize: '10px',
+                                color: 'var(--text-3)',
+                                transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                                transition: 'transform 0.2s ease'
+                              }}>▼</span>
+                            )}
+                    </span>
+                    <span>{count} flights ({Math.round((count/totalFlightsWithAirlines)*100)}%)</span>
+                  </div>
+                  <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
+                    <div style={{
+                      height: '100%',
+                      background: style.color,
+                      borderRadius: '4px',
+                      width: `${Math.min(100, (count/totalFlightsWithAirlines)*100 || 0)}%`
+                    }} />
+                  </div>
+
+                  {/* Alliance Members Dropdown */}
+                  {isOpen && members.length > 0 && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '100%',
+                        left: '0',
+                        marginTop: '8px',
+                        background: 'var(--surface)',
+                        borderRadius: '12px',
+                        boxShadow: '0 10px 40px rgba(0,0,0,0.15)',
+                        border: `1px solid color-mix(in srgb, ${style.color} 22%, transparent)`,
+                        zIndex: 1000,
+                        minWidth: '260px',
+                        maxHeight: '350px',
+                        overflowY: 'auto'
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div style={{
+                        padding: '14px 18px',
+                        borderBottom: '1px solid var(--border)',
+                        background: style.background,
+                        borderRadius: '12px 12px 0 0',
+                        position: 'sticky',
+                        top: 0
+                      }}>
+                        <div style={{
+                          fontWeight: '600',
+                          color: style.color,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          fontSize: '15px'
+                        }}>
+                          <span>{style.icon}</span>
+                          {alliance}
+                        </div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '4px' }}>
+                          {members.length} member airlines worldwide
+                        </div>
+                      </div>
+                      <div style={{ padding: '8px 0' }}>
+                        {members.map((member, idx) => {
+                          // Check if user has flown this airline (including multi-leg trips)
+                          const hasFlown = flights.some(f => {
+                            // Check top-level airline (single-leg trips)
+                            if (f.airline && isAirlineMatch(f.airline, member)) {
+                              return true;
+                            }
+                            // Check each leg's airline (multi-leg trips)
+                            if (f.legs && f.legs.length > 0) {
+                              return f.legs.some(leg => leg.airline && isAirlineMatch(leg.airline, member));
+                            }
+                            return false;
+                          });
+                          return (
+                            <div
+                              key={idx}
+                              style={{
+                                padding: '10px 18px',
+                                fontSize: '13px',
+                                color: hasFlown ? style.color : 'var(--text)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '10px',
+                                background: hasFlown ? style.background : 'transparent',
+                                fontWeight: hasFlown ? '600' : 'normal',
+                                borderLeft: hasFlown ? `3px solid ${style.color}` : '3px solid transparent'
+                              }}
+                            >
+                              <span style={{ color: hasFlown ? style.color : 'var(--text-3)' }}>✈</span>
+                              {member}
+                              {hasFlown && (
+                                <span style={{
+                                  fontSize: '9px',
+                                  background: style.color,
+                                  color: '#fff',
+                                  padding: '2px 8px',
+                                  borderRadius: '10px',
+                                  marginLeft: 'auto'
+                                }}>
+                                  FLOWN
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {dominantAlliance && dominantAlliance !== 'Independent' && (
+              <div style={{
+                marginTop: '15px',
+                padding: '12px',
+                background: ALLIANCE_STYLES[dominantAlliance].background,
+                borderRadius: '8px',
+                fontSize: '13px',
+                color: ALLIANCE_STYLES[dominantAlliance].color,
+                textAlign: 'center'
+              }}>
+                {ALLIANCE_STYLES[dominantAlliance].icon} You're a <strong>{dominantAlliance}</strong> loyalist!
+              </div>
+            )}
+          </div>
+        )}
+
+              {/* Top Landmarks Chart */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                  <h3 style={{ margin: 0 }}><Mountain size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> {showAllLandmarks ? 'All Landmarks' : 'Top Landmarks'}</h3>
+                  {allFeatures && allFeatures.length > 5 && (
+                    <button
+                      onClick={() => setShowAllLandmarks(!showAllLandmarks)}
+                      style={{
+                        background: showAllLandmarks ? '#165a5a' : 'var(--surface)',
+                        color: showAllLandmarks ? '#fff' : 'var(--cyan-text)',
+                        border: '1px solid #30e8e8',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '11px',
+                        fontWeight: '600',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {showAllLandmarks ? `Show Top 5` : `Show All (${allFeatures.length})`}
+                    </button>
+                  )}
+                </div>
+                {topFeatures.length === 0 ? <p style={{color:'var(--text-2)', fontSize:'13px'}}>No landmarks detected yet.</p> : (showAllLandmarks ? allFeatures : topFeatures).map(([name, count]) => (
+                  <div key={name} style={{ marginBottom: '9px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}><span>{name}</span><span>{count} times</span></div>
+                    <div style={{ height: '4px', background: 'color-mix(in srgb, var(--ink) 8%, transparent)', borderRadius: '99px' }}>
+                      <div style={{ height: '100%', background: '#165a5a', borderRadius: '4px', width: `${Math.min(100, (count/flights.length)*100 || 0)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Carbon Footprint Breakdown */}
+              {totalCarbonKg > 0 && (
+                <div className="breakdown-wide breakdown-carbon">
+                  <h3 style={{ marginTop: 0, color: 'var(--danger-text)' }}><CloudRain size={18} style={{verticalAlign:'middle', marginRight:'8px'}}/> Your Carbon Footprint</h3>
+
+                  {/* Personal vs Total Flight comparison */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+                    <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', textAlign: 'center' }}>
+                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--danger-text)' }}>{totalCarbonTons}t</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-2)', marginTop: '4px' }}>Your emissions</div>
+                    </div>
+                    <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', textAlign: 'center' }}>
+                      <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--text-3)' }}>{totalFlightCarbonTons}t</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-2)', marginTop: '4px' }}>Total flights' emissions</div>
+                    </div>
+                  </div>
+
+            {/* Driving comparison */}
+            <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', marginBottom: '12px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>🚗 If you drove {totalMiles.toLocaleString()} miles instead:</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: 'var(--accent-text)' }}>{(totalMiles * 0.21 / 1000).toFixed(2)}t</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-2)', marginLeft: '8px' }}>CO₂ by car</span>
+                </div>
+                <div style={{
+                  fontSize: '12px',
+                  padding: '4px 8px',
+                  borderRadius: '12px',
+                  background: totalCarbonKg < (totalMiles * 0.21) ? 'hsla(158, 75%, 55%, 0.10)' : 'hsla(47, 75%, 55%, 0.10)',
+                  color: totalCarbonKg < (totalMiles * 0.21) ? 'var(--accent-text)' : 'var(--warn-text)'
+                }}>
+                  {totalCarbonKg < (totalMiles * 0.21)
+                    ? `✈️ Flying saved ${((totalMiles * 0.21 - totalCarbonKg) / 1000).toFixed(2)}t`
+                    : `🚗 Driving would save ${((totalCarbonKg - totalMiles * 0.21) / 1000).toFixed(2)}t`
+                  }
+                </div>
+              </div>
+            </div>
+
+            {/* Train comparison - ~0.041 kg CO2 per passenger-mile for average train */}
+            <div style={{ padding: '12px', background: 'var(--surface)', borderRadius: '8px', marginBottom: '16px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>🚂 If you took trains for {totalMiles.toLocaleString()} miles instead:</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <span style={{ fontSize: '18px', fontWeight: 'bold', color: 'var(--cyan-text)' }}>{(totalMiles * 0.041 / 1000).toFixed(2)}t</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-2)', marginLeft: '8px' }}>CO₂ by train</span>
+                </div>
+                <div style={{
+                  fontSize: '12px',
+                  padding: '4px 8px',
+                  borderRadius: '12px',
+                  background: 'hsla(47, 75%, 55%, 0.10)',
+                  color: 'var(--warn-text)'
+                }}>
+                  🚂 Train would save {((totalCarbonKg - totalMiles * 0.041) / 1000).toFixed(2)}t ({Math.round((1 - (totalMiles * 0.041) / totalCarbonKg) * 100)}% less)
+                </div>
+              </div>
+            </div>
+
+            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '12px' }}>Your breakdown by class:</div>
+            {sortedCarbonByClass.map(([name, carbonKg]) => {
+              const barColor = name === 'Economy' ? 'var(--warn-text)' :
+                               name === 'Premium Economy' ? 'var(--accent-text)' :
+                               name === 'Business' ? 'var(--cyan-text)' :
+                               'var(--warn-text)';
+              const displayName = name === 'Economy' ? '🐔 Chicken' :
+                                  name === 'Premium Economy' ? '💺 Prem Eco' :
+                                  name === 'Business' ? '💼 Business' :
+                                  '👑 First';
+              return (
+                <div key={name} style={{ marginBottom: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+                    <span>{displayName}</span>
+                    <span>{(carbonKg / 1000).toFixed(2)}t ({Math.round(carbonKg / totalCarbonKg * 100)}%)</span>
+                  </div>
+                  <div style={{ height: '6px', background: 'hsla(0, 80%, 60%, 0.12)', borderRadius: '3px' }}>
+                    <div style={{ height: '100%', background: barColor, borderRadius: '3px', width: `${Math.min(100, (carbonKg/totalCarbonKg)*100 || 0)}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+                  <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '16px', borderTop: '1px solid hsla(0, 75%, 55%, 0.35)', paddingTop: '12px' }}>
+                    💡 Your share: ~{((totalCarbonKg / totalFlightCarbonKg) * 100).toFixed(1)}% of total aircraft emissions. Premium classes have larger footprints due to increased seat space.<br/>
+                    <span style={{ color: 'var(--text-3)' }}>Rates: 0.14 kg CO₂/mi (flying), 0.21 kg CO₂/mi (driving), 0.041 kg CO₂/mi (train avg).</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Settings saved in the browser; a corrupt value must not break the page.
+const readStored = (key, fallback) => {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved !== null ? JSON.parse(saved) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+};
+
+export default StatsSection;

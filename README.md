@@ -383,11 +383,113 @@ MIT License - Free to use, modify, and distribute
 
 ---
 
+## 📧 Gmail import and privacy
+
+"Add from Gmail" runs entirely in the visitor's browser:
+
+1. Google is asked for read-only Gmail access (the token stays in memory and is revoked when the scan ends).
+2. Gmail is searched for flight emails; for each match only the **sender and subject** are fetched.
+3. An email is opened only if the sender is a known airline / travel agency or the subject reads like a booking document (`looksLikeFlightEmail` in `src/services/gmailImportService.js`). Everything else stays unopened.
+4. The parser (`src/services/gmailParsingService.js`) extracts route, date, flight number, airline, aircraft and cabin. Only those fields (`toSavableFlight`) are saved, and only for flights the user adds. No email text, subject, booking reference or payment detail is stored or logged.
+
+### Outlook, Hotmail, Live and Microsoft 365
+
+The "Other email" dialog offers "Search my Outlook mailbox" once a Microsoft client ID is configured. It works like the Gmail import, through Microsoft Graph: sign-in in a pop-up (authorization code + PKCE, no client secret, read-only `Mail.Read`, no refresh token), a search that returns only sender, subject, date and folder, the same `looksLikeFlightEmail` gate (stricter here, because Outlook has no "promotions" label), and the same parser. The token is kept in memory only and discarded after the scan. Code: `src/services/microsoftAuth.js`, `src/services/outlookImportService.js`, `public/ms-auth.html`.
+
+Setup (once): in the [Microsoft Entra admin centre](https://entra.microsoft.com) → App registrations → New registration, choose "Accounts in any organizational directory and personal Microsoft accounts", add **Single-page application** redirect URIs `https://www.youlog.fly/ms-auth.html` and `http://localhost:3000/LogBook/ms-auth.html`, add the delegated Microsoft Graph permission `Mail.Read`, and put the Application (client) ID in `src/config/microsoft.js`.
+
+### Other mail providers ("Other email")
+
+Outlook, Yahoo, iCloud, Proton and work mailboxes cannot be linked from a browser-only site the way Gmail can. For those, "Other email" lets the traveller paste the text of a booking confirmation or drop the saved email (`.eml`). `src/services/emailFileImportService.js` turns it into the same message shape the Gmail import uses and runs the same parser, in memory, with no network request at all. Only the flight fields are kept; the pasted text and files are discarded when the dialog closes.
+
+The site owner therefore never has access to anyone's email. Never commit Google OAuth client-secret files (they are git-ignored); the browser flow does not need one.
+
+## 🗑️ Deleting users (Cloud Function)
+
+A browser can only delete the account of the person signed in, so the admin dashboard's "delete user" calls a small Cloud Function (`functions/index.js`, `deleteUserAccount`). It checks that the caller is an admin, then removes the user's logbook, leaderboard entry, passenger-finder entries, chats and sign-in account. Deploy it once (Blaze plan required):
+
+```bash
+cd functions && npm install && cd ..
+npx firebase deploy --only functions
+```
+
+Until it is deployed, the dashboard removes the data it can reach and says that the sign-in account remains.
+
+## 🧪 Tests
+
+```bash
+npm test        # parser, Gmail import and airport-table unit tests (Vitest)
+npm run lint    # ESLint: undefined names, unused imports, React hook mistakes
+```
+
+`npm run deploy` runs the lint and the tests first and publishes only if both pass.
+
+```bash
+npm run deploy
+```
+
+Security rules (needs Java 21+; `npm i --no-save firebase-tools@13 @firebase/rules-unit-testing`):
+
+```bash
+npx firebase emulators:exec --only firestore --project demo-logbook "node scripts/firestore-rules.test.mjs"
+```
+
+Full browser run with a fake mailbox against the emulators: see the header of `scripts/e2e.js`.
+
+### Own domain
+
+The site is published at **https://www.youlog.fly/** (GitHub Pages with a custom domain). `https://smarras79.github.io/LogBook/` forwards to it. A domain of its own also means no other GitHub Pages site of the account shares the browser storage that holds LogBook's saved sign-in.
+
+What makes it work:
+
+1. DNS at the registrar: a `CNAME` record `www` → `smarras79.github.io`, and four `A` records for the bare domain (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`).
+2. `public/CNAME` holds the domain, so every deploy keeps it; the site is built for the root path (`base: '/'` in `vite.config.mjs`).
+3. GitHub → repository → Settings → Pages → Custom domain `www.youlog.fly`, with **Enforce HTTPS** ticked.
+4. The domain is listed wherever the site's address is checked: Firebase console → Authentication → Settings → Authorized domains; Google Cloud console → the OAuth client's JavaScript origins, the browser key's website restrictions and the consent screen's authorized domains and links; the Microsoft app's redirect URI (`https://www.youlog.fly/ms-auth.html`); the reCAPTCHA key's domains.
+5. `functions/index.js` lists the addresses the emails may link to (`SITE_URLS`); run `npx firebase deploy --only functions` after changing it.
+
+### App Check
+
+App Check makes Firebase refuse requests that do not come from this website running in a real browser, which stops scripts from using the site's public keys to query the database in bulk. It is off until you set it up:
+
+1. Google Cloud console (project `flightlog-82a3c`) → Security → reCAPTCHA → **Create key**: type *Website*, domains `www.youlog.fly`, `youlog.fly` and `localhost`. Copy the key ID.
+2. Firebase console → App Check → Apps → your web app → **reCAPTCHA Enterprise** → paste the key ID → Save.
+3. Paste the same key ID into `src/config/appCheck.js` (`CONFIGURED_SITE_KEY`) and run `npm run deploy`.
+4. Use the site for a day, then check Firebase console → App Check → APIs: once nearly all requests show as verified, press **Enforce** for Cloud Firestore and for Authentication.
+5. For the Cloud Functions, create `functions/.env` containing `ENFORCE_APP_CHECK=true` and run `npx firebase deploy --only functions`.
+
+### Confirmation email with a button
+
+New password accounts get a "Confirm my email" message. It is sent by the `sendVerificationEmail` Cloud Function through a mail account you configure once; its button opens the site directly, which confirms the address and shows the logbook. If the function or the mail account is missing, Firebase's own plain confirmation email is sent instead.
+
+Setup with a Gmail account (any SMTP provider works):
+
+1. On the sending Google account: turn on 2-Step Verification, then create an **app password** (Google Account → Security → App passwords).
+2. Store the login and the app password as secrets (you are asked to type each value; it is never written to the repository):
+   `npx firebase functions:secrets:set SMTP_USER` (the full sending address) and `npx firebase functions:secrets:set SMTP_PASS` (the app password).
+3. `npx firebase deploy --only functions`
+
+Not ready to set up a mail account? Set both secrets to `none`: the functions deploy, and the site sends Firebase's plain confirmation email until you replace them.
+
+For another provider, create `functions/.env` with `SMTP_HOST=…`, `SMTP_PORT=…` (465 or 587) and, if the sending address differs from the login, `SMTP_FROM=…`.
+
+Each account can request a confirmation email at most once every 15 seconds and 8 times a day.
+
+After changing `firestore.rules` or `firestore.indexes.json`, publish them with `npx firebase deploy --only firestore`.
+
+Who can do what, enforced by the rules and the Cloud Function (not by the website):
+
+- **Site owner** (the designated address, confirmed by Google): everything in the admin dashboard, including appointing and removing admins.
+- **Appointed admins**: list users, block and unblock ordinary users, delete ordinary users. They cannot appoint admins, touch other admins or the owner, or edit anyone's logbook.
+- **Blocked accounts**: can read their own logbook only; they cannot write anything, and a blocked admin loses admin powers.
+
+---
+
 ## 🙏 Credits
 
 - **Icons**: Lucide React
 - **Fonts**: Google Fonts (Playfair Display, DM Sans)
-- **Airport Data**: Compiled from public sources
+- **Airport Data**: [OpenFlights](https://openflights.org/data.php) airport database (Open Database License) — every airport with an IATA or ICAO code, bundled in `src/data/airportsFull.json`; regenerate with `python3 scripts/build-airports.py`
 - **Design Inspiration**: Modern travel apps and airline lounges
 
 ---
@@ -403,3 +505,7 @@ For issues or questions:
 ---
 
 **Version 2.0.0** | **Last Updated**: January 16, 2024 | **Built with ❤️ for aviation enthusiasts**
+
+## Logo credits
+
+Airline, hotel and bank logo marks are shown only to identify each programme and remain trademarks of their owners. Filled marks come from [Simple Icons](https://simpleicons.org) (CC0). Line-drawn marks (Alaska Airlines, Cathay Pacific, ALL Accor, IHG, Wyndham, Citi, Capital One, Bilt) come from [Arcticons](https://github.com/Arcticons-Team/Arcticons), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), unchanged apart from colour. The Best Western mark comes from [theSVG](https://github.com/glincker/thesvg) (MIT). Hyatt and Choice Hotels have no freely licensed mark, so their names are set in type.
