@@ -2,7 +2,7 @@
   "name": "flightlog",
   "version": "1.0.0",
   "private": true,
-  "homepage": "https://smarras79.github.io/LogBook",
+  "homepage": "https://www.youlog.fly",
   "dependencies": {
     "firebase": "^13.5.1",
     "i18next": "^27.2.17",

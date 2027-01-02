@@ -65,10 +65,11 @@ const cspPlugin = () => ({
   }],
 });
 
-// The site is published at https://smarras79.github.io/LogBook/
+// The site is published at https://www.youlog.fly/ (GitHub Pages with the custom
+// domain in public/CNAME). VITE_BASE=/LogBook/ builds it for a sub-folder, as the tests do.
 export default defineConfig({
   // (with a domain of its own, build with VITE_BASE=/ — see README, "Own domain")
-  base: process.env.VITE_BASE || '/LogBook/',
+  base: process.env.VITE_BASE || '/',
   plugins: [react(), cspPlugin()],
   server: { port: 3000, open: true },
   build: {

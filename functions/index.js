@@ -133,8 +133,10 @@ exports.deleteUserAccount = onCall({ region: 'us-central1', maxInstances: 2, enf
 const SMTP_USER = defineSecret('SMTP_USER');
 const SMTP_PASS = defineSecret('SMTP_PASS');
 
-const SITE_URLS = ['https://smarras79.github.io/LogBook/', 'http://localhost:3000/LogBook/'];
-// With a domain of its own, put SITE_URL=https://your.domain/ in functions/.env.
+// The first address is the one used when a request names none of them. The
+// GitHub address stays accepted: it forwards to the domain.
+const SITE_URLS = ['https://www.youlog.fly/', 'https://youlog.fly/', 'https://smarras79.github.io/LogBook/', 'http://localhost:3000/LogBook/', 'http://localhost:5173/'];
+// To move again, put SITE_URL=https://your.domain/ in functions/.env.
 if (/^https:\/\/[a-z0-9.-]+\/([\w-]+\/)*$/i.test(process.env.SITE_URL || '')) SITE_URLS.unshift(process.env.SITE_URL);
 if (process.env.FUNCTIONS_EMULATOR === 'true') SITE_URLS.push('http://localhost:4173/LogBook/');
 
@@ -347,7 +349,7 @@ exports.notifyOwnerOfNewUser = onDocumentCreated(
       `Signed up with: ${method}`,
       `When: ${when}`,
       '',
-      'Open the admin dashboard to see all users: https://smarras79.github.io/LogBook/',
+      `Open the admin dashboard to see all users: ${SITE_URLS[0]}`,
     ];
     const send = () => transport.sendMail({
         from: { name: 'LogBook', address: from },
@@ -358,7 +360,7 @@ exports.notifyOwnerOfNewUser = onDocumentCreated(
           + `<tr><td><b>Email</b></td><td>${escapeHtml(address)}</td></tr>`
           + `<tr><td><b>Signed up with</b></td><td>${escapeHtml(method)}</td></tr>`
           + `<tr><td><b>When</b></td><td>${escapeHtml(when)}</td></tr></table>`
-          + '<p><a href="https://smarras79.github.io/LogBook/">Open LogBook</a> and the admin dashboard to see all users.</p>',
+          + `<p><a href="${SITE_URLS[0]}">Open LogBook</a> and the admin dashboard to see all users.</p>`,
       });
     // The confirmation email signs in to the same mail account at the same
     // moment, and a mail server may turn away the second sign-in. So a refusal

@@ -212,7 +212,7 @@ ok('email: the code in the button confirms the address', newbie.emailVerified ==
 await createUserWithEmailAndPassword(auth, 'newbie2@example.com', PW);
 await sendMail({ site: 'https://evil.example/LogBook/' });
 const body2 = decodeQP((mails[1] || { raw: '' }).raw);
-ok('email: a foreign site address is ignored', body2.includes('href="https://smarras79.github.io/LogBook/?confirm=') && !body2.includes('evil.example'), body2.slice(0, 200));
+ok('email: a foreign site address is ignored', body2.includes('href="https://www.youlog.fly/?confirm=') && !body2.includes('evil.example'), body2.slice(0, 200));
 ok('email: the limit record cannot be read from a browser', await getDoc(doc(db, 'mailLimits', auth.currentUser.uid)).then(() => false, () => true));
 
 // ── the owner is told when somebody registers ───────────────────────────────

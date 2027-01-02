@@ -396,7 +396,7 @@ MIT License - Free to use, modify, and distribute
 
 The "Other email" dialog offers "Search my Outlook mailbox" once a Microsoft client ID is configured. It works like the Gmail import, through Microsoft Graph: sign-in in a pop-up (authorization code + PKCE, no client secret, read-only `Mail.Read`, no refresh token), a search that returns only sender, subject, date and folder, the same `looksLikeFlightEmail` gate (stricter here, because Outlook has no "promotions" label), and the same parser. The token is kept in memory only and discarded after the scan. Code: `src/services/microsoftAuth.js`, `src/services/outlookImportService.js`, `public/ms-auth.html`.
 
-Setup (once): in the [Microsoft Entra admin centre](https://entra.microsoft.com) → App registrations → New registration, choose "Accounts in any organizational directory and personal Microsoft accounts", add **Single-page application** redirect URIs `https://smarras79.github.io/LogBook/ms-auth.html` and `http://localhost:3000/LogBook/ms-auth.html`, add the delegated Microsoft Graph permission `Mail.Read`, and put the Application (client) ID in `src/config/microsoft.js`.
+Setup (once): in the [Microsoft Entra admin centre](https://entra.microsoft.com) → App registrations → New registration, choose "Accounts in any organizational directory and personal Microsoft accounts", add **Single-page application** redirect URIs `https://www.youlog.fly/ms-auth.html` and `http://localhost:3000/LogBook/ms-auth.html`, add the delegated Microsoft Graph permission `Mail.Read`, and put the Application (client) ID in `src/config/microsoft.js`.
 
 ### Other mail providers ("Other email")
 
@@ -438,19 +438,21 @@ Full browser run with a fake mailbox against the emulators: see the header of `s
 
 ### Own domain
 
-`smarras79.github.io` is shared by every GitHub Pages site of the account, and browsers treat all of them as one site: a script on any of them could read LogBook's saved sign-in. Giving LogBook a domain of its own removes that. It needs a domain you own (about 10–15 USD a year):
+The site is published at **https://www.youlog.fly/** (GitHub Pages with a custom domain). `https://smarras79.github.io/LogBook/` forwards to it. A domain of its own also means no other GitHub Pages site of the account shares the browser storage that holds LogBook's saved sign-in.
 
-1. At the domain's DNS provider, add a `CNAME` record for e.g. `logbook.yourdomain.com` pointing to `smarras79.github.io`.
-2. GitHub → repository → Settings → Pages → Custom domain: enter it, wait for the check, tick **Enforce HTTPS**.
-3. Add a file `public/CNAME` containing just the domain, and deploy with `VITE_BASE=/ npm run deploy`.
-4. Add the domain where the old address is listed: Firebase console → Authentication → Settings → Authorized domains; Google Cloud console → the OAuth client's JavaScript origins, and the Maps key's website restrictions; the Microsoft app's redirect URI; the reCAPTCHA key's domains.
-5. Put `SITE_URL=https://logbook.yourdomain.com/` in `functions/.env` and run `npx firebase deploy --only functions` (the confirmation email then links to the new address).
+What makes it work:
+
+1. DNS at the registrar: a `CNAME` record `www` → `smarras79.github.io`, and four `A` records for the bare domain (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`).
+2. `public/CNAME` holds the domain, so every deploy keeps it; the site is built for the root path (`base: '/'` in `vite.config.mjs`).
+3. GitHub → repository → Settings → Pages → Custom domain `www.youlog.fly`, with **Enforce HTTPS** ticked.
+4. The domain is listed wherever the site's address is checked: Firebase console → Authentication → Settings → Authorized domains; Google Cloud console → the OAuth client's JavaScript origins, the browser key's website restrictions and the consent screen's authorized domains and links; the Microsoft app's redirect URI (`https://www.youlog.fly/ms-auth.html`); the reCAPTCHA key's domains.
+5. `functions/index.js` lists the addresses the emails may link to (`SITE_URLS`); run `npx firebase deploy --only functions` after changing it.
 
 ### App Check
 
 App Check makes Firebase refuse requests that do not come from this website running in a real browser, which stops scripts from using the site's public keys to query the database in bulk. It is off until you set it up:
 
-1. Google Cloud console (project `flightlog-82a3c`) → Security → reCAPTCHA → **Create key**: type *Website*, domains `smarras79.github.io` and `localhost`. Copy the key ID.
+1. Google Cloud console (project `flightlog-82a3c`) → Security → reCAPTCHA → **Create key**: type *Website*, domains `www.youlog.fly`, `youlog.fly` and `localhost`. Copy the key ID.
 2. Firebase console → App Check → Apps → your web app → **reCAPTCHA Enterprise** → paste the key ID → Save.
 3. Paste the same key ID into `src/config/appCheck.js` (`CONFIGURED_SITE_KEY`) and run `npm run deploy`.
 4. Use the site for a day, then check Firebase console → App Check → APIs: once nearly all requests show as verified, press **Enforce** for Cloud Firestore and for Authentication.
